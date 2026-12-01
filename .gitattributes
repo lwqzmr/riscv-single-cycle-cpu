@@ -1,0 +1,37 @@
+# ==========================================================
+# .gitattributes —— 统一换行符与编码，避免"整文件 diff"
+# 依赖：git config core.autocrlf 保持默认即可，本文件会覆盖它
+# ==========================================================
+
+# 默认：文本文件由 git 自动判断
+* text=auto
+
+# ---------- Verilog：全组都在 Windows 上写，统一 CRLF ----------
+*.v      text eol=crlf
+*.vh     text eol=crlf
+*.sv     text eol=crlf
+*.hex    text eol=crlf
+*.s      text eol=crlf
+*.tcl    text eol=crlf
+*.xdc    text eol=crlf
+*.bat    text eol=crlf
+*.ps1    text eol=crlf
+
+# ---------- Markdown / 配置：用 LF，GitHub 上显示更干净 ----------
+*.md     text eol=lf
+*.yml    text eol=lf
+*.yaml   text eol=lf
+.gitignore     text eol=lf
+.gitattributes text eol=lf
+
+# ---------- 二进制：不做任何转换 ----------
+*.png    binary
+*.jpg    binary
+*.jpeg   binary
+*.gif    binary
+*.pdf    binary
+*.docx   binary
+*.doc    binary
+*.xlsx   binary
+*.pptx   binary
+*.zip    binary

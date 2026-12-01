@@ -1,0 +1,72 @@
+# ==========================================================
+# .gitignore —— 哪些东西永远不进仓库
+# 原则：只提交"人手写的文本"，不提交"工具生成的产物"
+# ==========================================================
+
+# ---------- Vivado 工程与缓存（最容易误提交、体积最大） ----------
+*.xpr
+*.xpr.*
+project_*/
+*.cache/
+*.runs/
+*.hw/
+*.sim/
+*.ip_user_files/
+*.gen/
+*.srcs/
+.Xil/
+*.jou
+*.log
+*.str
+*.backup.log
+vivado_pid*.log
+hs_err_pid*.log
+*.wdb
+*.wcfg.bak
+
+# ---------- 综合 / 实现产物 ----------
+*.bit
+*.dcp
+*.ltx
+*.bin
+*.mcs
+*.prm
+*.rpt
+*.pb
+
+# ---------- 仿真波形数据库 ----------
+*.vcd
+*.fst
+*.ghw
+*.wlf
+*.shm
+
+# ---------- Quartus / ModelSim（如果组里有人用） ----------
+db/
+incremental_db/
+simulation/
+work/
+transcript
+vsim.wlf
+
+# ---------- Office 临时锁文件 ----------
+~$*
+
+# ---------- 操作系统 / 编辑器 ----------
+Thumbs.db
+desktop.ini
+.DS_Store
+.idea/
+.vscode/
+*.swp
+
+# ---------- Python（报告生成脚本用得到） ----------
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# ---------- 注意 ----------
+# 下面这些是"应该提交"的，千万别加进来：
+#   *.v  *.hex  *.s  *.tcl  *.md  *.png  *.wcfg
+# 如果你不确定某个文件该不该提交，先问集成，不要直接加进这个文件。

@@ -1,0 +1,23 @@
+在 Vivado 里跑这个最小示例
+==========================
+
+1. 新建 RTL Project，器件随便选，一路 Next。
+2. Add Sources：
+   - cpu_min.v      → Design Sources
+   - tb_cpu_min.v   → Simulation Sources
+3. 右键 tb_cpu_min，Set as Top。
+4. Flow → Run Simulation → Run Behavioral Simulation。
+
+控制台应该打印出：
+   dmem[0] = 8
+
+看到这个 8，说明取指、译码、执行、访存、写回五段电路全通了。
+
+波形上建议加这几组信号：
+   取指：pc, instr
+   执行：alu_y
+   访存：mem_we, mem_addr, mem_wdata
+   结果：u_cpu.regs[1], u_cpu.dmem[0]
+
+注意：这是讲义附录 A 的教学示例，只支持 addi 和 sw，
+不是期末作业答案（作业要 10 条指令、5 种格式）。
