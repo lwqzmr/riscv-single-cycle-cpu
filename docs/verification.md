@@ -137,6 +137,16 @@ OK: regfile 端口逐字一致
 - 跑完删除 `xsim.dir`，只留一个 `*.wdb`（已被 `.gitignore` 挡住）；
 - **xsim 的退出码不反映 tb 里的 FAIL**，脚本用文本 `=== <top> PASS: 0 error ===` 判定成败。
 
+### 6.3 干净检出复跑
+
+为确认提交内容本身是自包含的（没有漏提交 `prog/*.hex` 或依赖工作区临时文件），从 `integ/w4` 分支用 `git worktree add` 拉了一份干净副本重跑：
+
+```
+clean worktree: 13/13 PASS
+```
+
+这份副本里只有仓库内的文件，没有再引用工作区里的任何临时脚本。
+
 ## 7. 波形证据
 
 图片在 `docs/waveforms/`，都是 tb 的 VCD 转出来的，红色虚线是关键时间光标。
