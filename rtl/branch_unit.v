@@ -1,11 +1,11 @@
 //==========================================================
 // 文件名  : branch_unit.v
 // 模块名  : branch_unit
-// 功能    : 分支条件比较（空壳，骨架阶段恒不跳）
-// 作者    : 待填（1 文件 1 owner）
+// 功能    : 分支条件比较：beq 相等跳，bne 不等跳
+// 作者    : 员工四（独立全流程）
 // 日期    : 2026-12-01
 // 接口版本: v1.0（docs/interface.md §2.7）
-// 说明    : 本模块是**真模块**，不是一根线，理由见 docs/research_notes.md 表 5。
+// 说明    : 真模块，不是一根线。branch_op=11 是非法编码，给安全值 0。
 //==========================================================
 `timescale 1ns / 1ps
 
@@ -16,12 +16,13 @@ module branch_unit (
     output reg         taken
 );
 
-    // 空壳占位：恒不跳
-    initial begin
-        taken = 1'b0;
+    always @(*) begin
+        case (branch_op)
+            2'b00: taken = 1'b0;            // 不分支
+            2'b01: taken = (a == b);        // beq
+            2'b10: taken = (a != b);        // bne
+            default: taken = 1'b0;          // 非法编码
+        endcase
     end
-
-    // TODO(owner)：branch_op 00 不跳 / 01 beq 相等跳 / 10 bne 不等跳 / 11 非法给 0。
-    // 不许写成 assign taken = 1'b0;，那等于把 beq/bne 废掉。
 
 endmodule
