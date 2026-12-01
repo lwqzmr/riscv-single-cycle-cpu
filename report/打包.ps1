@@ -7,8 +7,8 @@ $ErrorActionPreference = 'Stop'
 $report = $PSScriptRoot
 $repo   = Split-Path -Parent $report            # report 的上一级 = 仓库根
 $pkg    = Join-Path $report 'vivado'
-$zip    = Join-Path (Split-Path -Parent $repo) '数字电路期末大实验_14组.zip'
-$topName = '数字电路期末大实验_14组'
+$zip    = Join-Path (Split-Path -Parent $repo) '数字电路期末大实验_5组.zip'
+$topName = '数字电路期末大实验_5组'
 
 # ---- 1. 刷新源码快照（只覆盖内容目录，riscv_cpu.xpr 不动） ----
 New-Item -ItemType Directory -Path $pkg -Force | Out-Null
