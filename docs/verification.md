@@ -218,22 +218,39 @@ cd D:/digital_electronics_final_lab/riscv-single-cycle-cpu/sim
 source ./run_sim.tcl tb_cpu_w4_full
 ```
 
-### 8.4 看波形
+### 8.4 图形界面（双击 .xpr）
 
-Vivado：`File > Open Waveform`，选仓库根目录下的 `tb_xxx.wdb`。
+工程文件：
+
+```
+D:\digital_electronics_final_lab\riscv_cpu_vivado\riscv_cpu.xpr
+```
+
+里面已经加好 9 个 RTL、13 个 testbench，默认仿真顶层是 `tb_cpu_w4_full`。打开后直接点
+`Run Simulation → Run Behavioral Simulation` 就能跑。
+
+换一个 testbench：在 Sources 窗口展开 `Simulation Sources → sim_1`，右键 `tb_xxx.v` → `Set as Top`，再跑一次。
+
+**注意**：工程属性 `XSIM.COMPILE.TCL.PRE` 指向 `sim/vivado_gui_prep.tcl`。这个脚本会把 `prog/*.hex`
+复制到 xsim 的工作目录；没有它，tb 里的相对路径 `prog/xxx.hex` 读不到，波形会全场 0，
+看起来像 CPU 没工作。仓库里旧的 `final_lab\final_lab.xpr` 没有这个处理，且只加了 W2 一个 tb，不要用它验收。
+
+### 8.5 看波形
+
+Vivado：`File > Open Waveform`，选仓库根目录下的 `tb_xxx.wdb`；或者在图形仿真跑完后直接在 Waveform 窗口看。
 
 Icarus：tb 会在仓库根目录生成 `tb_xxx.vcd`，用 GTKWave 打开；`*.vcd` 已被 `.gitignore` 挡住，不会误提交。
 
-## 9. 已知限制与待确认（重要）
+## 9. 已知限制与设计选择
 
-以下内容**不是代码问题**，但会影响验收，必须在组会/助教确认前保持“待确认”状态：
+以下不是代码 bug，但验收时可能被问，报告中应如实写清楚：
 
-1. **W4 第四个地址是本轮新增定义**。任务书的 W4 表格只给到第三个地址，`prog/w4_all.s` 把 sub 的结果存到 `0x0C`（mem[3]=3）。这是为了让 sub 也有一次内存回读，需要确认是否接受。
+1. **W4 第四个地址是本实现新增的定义**。任务书的 W4 表格只给到第三个地址，`prog/w4_all.s` 把 sub 的结果存到 `0x0C`（mem[3]=3），目的是让 sub 也有一次内存回读。
 2. **jal 被归入 W4**（`w4_jal` / `w4_full`），不是 W2。如果任务书要求 W2 就包含 jal，只需在 `tb_cpu_top.v` 的期望表里补一条，不动 RTL。
-3. **分支/跳转目标走 ALU** 是 `docs/interface.md` 的既定接法（`alu_a` 二选一接 `pc`），但“分支走 ALU”这个结构尚未经组会追认。若改为独立加法器，只改 `cpu_top.v`，子模块端口不变。
+3. **分支/跳转目标走 ALU** 是 `docs/interface.md` 的既定接法（`alu_a` 二选一接 `pc`），属于实现选择。若改成独立加法器，只改 `cpu_top.v`，子模块端口不变。
 4. **程序跑完没有 halt**。PC 会继续取 nop，直到 `0x100` 后因 `addr[7:2]` 回卷重新执行。所有 tb 都用固定拍数截断，不依赖停机信号。若答辩要求“停机”，需要先改契约再加 `halt`。
 5. **Vivado Tcl Console 可能中文乱码**（GBK/UTF-8 差异），以 Icarus 日志和本报告的文本为准。
-6. **不涉及**：组内 15 人还是 14 人、AI 辅助的评分口径、任务书第四节缺失。这些无法由代码验证，本报告不给结论。
+6. **不涉及**：任务书没有写明的评分细则、AI 辅助的评分口径。这些无法由代码验证，本报告不给结论。
 7. **README 仍描述“空壳阶段”**，本次未改。README 属集成文档，且工作树里有上一轮未提交的修改，避免混在一起。
 
 ## 10. 本次改动清单
@@ -243,6 +260,7 @@ Icarus：tb 会在仓库根目录生成 `tb_xxx.vcd`，用 GTKWave 打开；`*.v
 - `tb/tb_pc.v`、`tb/tb_imem.v`、`tb/tb_dmem.v`、`tb/tb_regfile.v`、`tb/tb_alu.v`、`tb/tb_branch_unit.v`、`tb/tb_imm_gen.v`、`tb/tb_decoder.v`
 - `tb/tb_cpu_w3_sum.v`、`tb/tb_cpu_w4_all.v`、`tb/tb_cpu_w4_jal.v`、`tb/tb_cpu_w4_full.v`
 - `prog/w3_sum.hex/.s`、`prog/w4_all.hex/.s`、`prog/w4_jal.hex/.s`、`prog/w4_full.hex/.s`
+- `sim/vivado_gui_prep.tcl`（图形仿真前把 hex 复制到 xsim 工作目录）
 - `docs/verification.md`（本文件）、`docs/waveforms/` 下 3 张图
 
 修改：
