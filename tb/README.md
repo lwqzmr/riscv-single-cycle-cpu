@@ -2,17 +2,23 @@
 
 命名规则：`tb_模块名.v`，和 `rtl/模块名.v` 一一对应。
 
-| 文件 | 测什么 | Owner |
+| 文件 | 测什么 | 状态 |
 | --- | --- | --- |
-| `tb_pc.v` | 复位清零、每个沿装 `pc_next` | 待认领 |
-| `tb_imem.v` | `addr=0/4` 读出正确机器码 | 待认领 |
-| `tb_decoder.v` | 喂一条指令，看一组控制信号 | 待认领 |
-| `tb_imm_gen.v` | `addi x1,x0,-1` 必须出 `0xFFFFFFFF` | 待认领 |
-| `tb_regfile.v` | x0 双保护、双读口同时读 | 待认领 |
-| `tb_alu.v` | 四种运算、减法借位、非法运算码 | 待认领 |
-| `tb_branch_unit.v` | beq 相等跳、bne 不等跳 | 待认领 |
-| `tb_dmem.v` | `mem_we=0` 时不写 | 待认领 |
-| `tb_cpu_top.v` | **已存在**：空壳阶段冒烟（复位 `pc=0`、跑 20 拍、无 X）；W2 后再扩成跑 `prog/w2_add_sw.hex` 的功能测试 | 集成 |
+| `tb_pc.v` | 复位清零、每个沿装 `pc_next` | 已实现，PASS |
+| `tb_imem.v` | `addr=0/4/8/C/10` 读出 W2 机器码；`addr[7:2]` 对齐；未加载区为 nop | 已实现，PASS |
+| `tb_decoder.v` | 10 条指令 + 非法指令 + 非法 `funct7` 的 8 个控制信号 | 已实现，PASS |
+| `tb_imm_gen.v` | 15 条真实机器码回代，覆盖 I/S/B/J 与负数符号扩展 | 已实现，PASS |
+| `tb_regfile.v` | x0 双保护、双读口同时读 | 已实现，PASS |
+| `tb_alu.v` | 四种运算、加减回绕、非法运算码 | 已实现，PASS |
+| `tb_branch_unit.v` | 00/01/10/11 四态 × beq/bne 相等与不等 | 已实现，PASS |
+| `tb_dmem.v` | `mem_we=0` 时不写、写后读、同址覆盖 | 已实现，PASS |
+| `tb_cpu_top.v` | W2 程序级：x1=5 / x2=3 / x3=8 / mem[0]=8，pc 每拍 +4 | 已实现，PASS |
+| `tb_cpu_w3_sum.v` | 1+2+…+10 循环：x1=55、mem[0]=55、循环入口命中 10 次 | 已实现，PASS |
+| `tb_cpu_w4_all.v` | and/or/sub/lw/sw：mem[0..3]=3/15/12/3 | 已实现，PASS |
+| `tb_cpu_w4_jal.v` | jal 链接地址 0x08，跳过两条 sw | 已实现，PASS |
+| `tb_cpu_w4_full.v` | 10 条指令全量回归：14 个寄存器 + 7 个内存字 | 已实现，PASS |
+
+完整验证记录见 [`docs/verification.md`](../docs/verification.md)。
 
 ## 写法要求
 
