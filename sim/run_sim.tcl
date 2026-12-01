@@ -1,20 +1,24 @@
 #==========================================================
-# run_sim.tcl —— 不建工程，直接编译 + 仿真一个 testbench
+# run_sim.tcl —— 不建工程，直接用 xsim 命令行编译 + 仿真
 #
-# 用法（Vivado 2018.3 及以上均可；核心命令自 2014 年就有）：
+# 用法（Vivado 2018.3 及以上均可）：
 #   1) 打开 Vivado，在 Tcl Console 里：
 #        cd D:/digital_electronics_final_lab/riscv-single-cycle-cpu/sim
 #        source ./run_sim.tcl
 #   2) 想跑别的 testbench：
-#        source ./run_sim.tcl tb_alu
-#   3) 命令行批处理（Vivado 不在 PATH 时用绝对路径）：
-#        & "C:\AMDDesignTools\2026.1\Vivado\bin\vivado.bat" -mode batch -source run_sim.tcl -tclargs tb_cpu_top
+#        source ./run_sim.tcl tb_cpu_w3_sum
+#   3) 命令行批处理：
+#        & "C:\AMDDesignTools\2026.1\Vivado\bin\vivado.bat" -mode batch `
+#          -source run_sim.tcl -tclargs tb_cpu_top
 #
-# 注意：器件固定用 xc7a35t（Artix-7 35T），它在 Vivado **免费 WebPACK 授权**范围内，
-#      正版 / 2018 / 只有免费授权的机器都能跑。
-#      **不要**改成实验室板卡的大器件（如 xc7vx485t，Virtex-7），免费或非正版授权会报器件不可用。
-#      行为仿真不挑器件，用小器件跑结果一样准。
-#      第一次用请先在 GUI 里手动跑通，再换成批量。
+# 为什么不用 launch_simulation：
+#   Vivado 2026.1 对 create_project -in_memory 建的工程直接报
+#   "The current project is in-memory. Please use Save Project As ..."，
+#   2026 版已经不允许内存工程启动仿真。改用 xvlog/xelab/xsim 三段命令，
+#   不落 .xpr、不产生工程目录，任何版本都能跑。
+#
+# 工作目录固定在仓库根目录：testbench 里的 "prog/xxx.hex" 才能读到。
+# 跑完自动删 xsim.dir，仓库里只留一个 *.wdb（已被 .gitignore 挡住）。
 #==========================================================
 
 # ---------- 1. 选 testbench ----------
@@ -26,37 +30,74 @@ if {[info exists ::argv] && [llength $::argv] > 0} {
 # ---------- 2. 定位仓库根目录 ----------
 set SIMDIR [file normalize [file dirname [info script]]]
 set ROOT   [file normalize [file join $SIMDIR ..]]
-puts "ROOT  = $ROOT"
-puts "TOP   = $TOP"
+set OLDCWD [pwd]
 
-# ---------- 3. 建内存工程（不落盘，不产生 .xpr / .cache） ----------
-create_project -in_memory -part xc7a35tcpg236-1
-set_property target_language Verilog [current_project]
+puts "ROOT = $ROOT"
+puts "TOP  = $TOP"
 
-# ---------- 4. 加文件 ----------
+# ---------- 3. 切到根目录（hex 路径依赖它） ----------
+cd $ROOT
+
 set RTL_FILES [glob -nocomplain [file join $ROOT rtl *.v]]
 set TB_FILES  [glob -nocomplain [file join $ROOT tb  *.v]]
 
 if {[llength $RTL_FILES] == 0} {
-    puts "ERROR: rtl/ 里没有 .v 文件，先让同学提交模块。"
+    puts "ERROR: rtl/ 里没有 .v 文件。"
+    cd $OLDCWD
     return
 }
 if {[llength $TB_FILES] == 0} {
-    puts "ERROR: tb/ 里没有 .v 文件，先写 testbench。"
+    puts "ERROR: tb/ 里没有 .v 文件。"
+    cd $OLDCWD
     return
 }
 
-add_files -norecurse $RTL_FILES
-add_files -fileset sim_1 -norecurse $TB_FILES
+if {[file exists xsim.dir]} {
+    file delete -force xsim.dir
+}
 
-# ---------- 5. 指定仿真顶层 ----------
-set_property top $TOP [get_filesets sim_1]
-update_compile_order -fileset sim_1
+# ---------- 4. 编译 ----------
+puts "---- xvlog 编译 [llength $RTL_FILES] 个 RTL + [llength $TB_FILES] 个 tb ----"
+if {[catch {exec xvlog --nolog {*}$RTL_FILES {*}$TB_FILES} out]} {
+    puts $out
+    puts "ERROR: xvlog 编译失败，看上面第一条 error。"
+    cd $OLDCWD
+    return
+}
+puts $out
 
-# ---------- 6. 跑仿真 ----------
-launch_simulation
-run all
+# ---------- 5. 展开 ----------
+puts "---- xelab 展开 $TOP ----"
+if {[catch {exec xelab --debug typical $TOP -s ${TOP}_snap --nolog} out]} {
+    puts $out
+    puts "ERROR: xelab 展开失败。"
+    cd $OLDCWD
+    return
+}
+puts $out
+
+# ---------- 6. 仿真 ----------
+puts "---- xsim 运行 ----"
+if {[catch {exec xsim ${TOP}_snap --R --nolog --wdb ${TOP}.wdb} out]} {
+    puts $out
+    puts "ERROR: xsim 仿真非 0 退出，看上面的 FAIL。"
+    cd $OLDCWD
+    return
+}
+puts $out
+
+# xsim 的退出码不反映 testbench 里的 PASS/FAIL，必须自己查文本
+if {[string first "=== $TOP PASS: 0 error ===" $out] < 0} {
+    puts "ERROR: 没看到 '=== $TOP PASS: 0 error ==='，仿真里有 FAIL 或根本没跑到检查点。"
+    cd $OLDCWD
+    return
+}
+
+# ---------- 7. 清理 ----------
+file delete -force xsim.dir
+cd $OLDCWD
 
 puts "=========================================="
-puts "仿真结束。检查上面有没有 FAIL / x / z。"
+puts "仿真结束：上面应出现 '=== $TOP PASS: 0 error ==='"
+puts "波形文件：$ROOT/$TOP.wdb（Vivado 里 File > Open Waveform 打开）"
 puts "=========================================="
