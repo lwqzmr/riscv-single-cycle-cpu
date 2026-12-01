@@ -70,3 +70,7 @@ venv/
 # 下面这些是"应该提交"的，千万别加进来：
 #   *.v  *.hex  *.s  *.tcl  *.md  *.png  *.wcfg
 # 如果你不确定某个文件该不该提交，先问集成，不要直接加进这个文件。
+
+# report 下的源码快照与 zip 由 report/打包.ps1 生成，不入库
+report/vivado/
+
