@@ -12,7 +12,7 @@
 | `tb_alu.v` | 四种运算、减法借位、非法运算码 | 待认领 |
 | `tb_branch_unit.v` | beq 相等跳、bne 不等跳 | 待认领 |
 | `tb_dmem.v` | `mem_we=0` 时不写 | 待认领 |
-| `tb_cpu_top.v` | 系统级：跑 `prog/w2_add_sw.hex` | 集成 |
+| `tb_cpu_top.v` | **已存在**：空壳阶段冒烟（复位 `pc=0`、跑 20 拍、无 X）；W2 后再扩成跑 `prog/w2_add_sw.hex` 的功能测试 | 集成 |
 
 ## 写法要求
 
