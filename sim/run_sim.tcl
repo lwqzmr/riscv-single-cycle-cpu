@@ -1,16 +1,19 @@
 #==========================================================
 # run_sim.tcl —— 不建工程，直接编译 + 仿真一个 testbench
 #
-# 用法（Vivado 2020.x 及以上）：
+# 用法（Vivado 2018.3 及以上均可；核心命令自 2014 年就有）：
 #   1) 打开 Vivado，在 Tcl Console 里：
-#        cd {C:/Users/你的用户名/Desktop/riscv-single-cycle-cpu/sim}
+#        cd D:/digital_electronics_final_lab/riscv-single-cycle-cpu/sim
 #        source ./run_sim.tcl
 #   2) 想跑别的 testbench：
 #        source ./run_sim.tcl tb_alu
-#   3) 命令行批处理：
-#        vivado -mode batch -source run_sim.tcl -tclargs tb_cpu_top
+#   3) 命令行批处理（Vivado 不在 PATH 时用绝对路径）：
+#        & "C:\AMDDesignTools\2026.1\Vivado\bin\vivado.bat" -mode batch -source run_sim.tcl -tclargs tb_cpu_top
 #
-# 注意：这是模板。器件型号按实验室板卡改（下面是 Basys3 的 xc7a35t）。
+# 注意：器件固定用 xc7a35t（Artix-7 35T），它在 Vivado **免费 WebPACK 授权**范围内，
+#      正版 / 2018 / 只有免费授权的机器都能跑。
+#      **不要**改成实验室板卡的大器件（如 xc7vx485t，Virtex-7），免费或非正版授权会报器件不可用。
+#      行为仿真不挑器件，用小器件跑结果一样准。
 #      第一次用请先在 GUI 里手动跑通，再换成批量。
 #==========================================================
 

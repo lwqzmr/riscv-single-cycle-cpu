@@ -19,7 +19,7 @@ Vivado 里四个动作：
 `run_sim.tcl` 可以在不建工程的情况下，用 Vivado 的 Tcl Console 直接编译+仿真一个 testbench。
 
 ```tcl
-cd C:/Users/你的用户名/Desktop/riscv-single-cycle-cpu/sim
+cd D:/digital_electronics_final_lab/riscv-single-cycle-cpu/sim
 source ./run_sim.tcl
 ```
 
@@ -32,11 +32,27 @@ source ./run_sim.tcl tb_alu
 命令行批处理（不打开 GUI）：
 
 ```powershell
-vivado -mode batch -source run_sim.tcl -tclargs tb_cpu_top
+& "C:\AMDDesignTools\2026.1\Vivado\bin\vivado.bat" -mode batch -source run_sim.tcl -tclargs tb_cpu_top
 ```
 
-> ⚠️ 这是**模板**，器件型号 `xc7a35tcpg236-1` 按实验室板卡改。
-> 第一次用请先在 GUI 里手动跑通，再换成批量；批量脚本报错时看 Tcl Console 的第一条红字，不要看最后一条。
+> **器件不要改。** 脚本固定 `xc7a35tcpg236-1`（Artix-7 35T），这是 Vivado **免费 WebPACK 授权内含**的器件，正版、2018、只有免费授权的机器都能跑。
+> 如果改成实验室板卡上的大器件（例如 `xc7vx485t`，Virtex-7），在免费授权或非正版的机器上会直接报器件不可用。**行为仿真不挑器件，用小器件跑结果一样准。**
+> 第一次用请先在 GUI 里手动跑通，再换成批量；批量脚本报错时看 Tcl Console 的**第一条**红字，不要看最后一条。
+
+## 环境与版本
+
+`.v` 是纯 Verilog-2001，和 Vivado 版本无关；`run_sim.tcl` 只用了 2014 年就已存在的核心命令。
+
+| 你的环境 | 行为仿真 | 说明 |
+| --- | --- | --- |
+| Vivado 2026.1 正版（集成基准环境） | 可以 | 脚本在这里实测通过 |
+| Vivado 2018.x | 应该可以 | Tcl 命令都支持，**未实测**；跑不通把第一条红字发群 |
+| 只有免费 WebPACK 授权 | 可以 | 脚本用的 `xc7a35t` 在免费范围内 |
+| 无授权（非正版） | 可以 | 仿真 `xsim` 不走器件授权检查；综合、生成 bitstream 才受限 |
+
+**不要做的事**：去打开集成那边的 `final_lab.xpr`。那个工程是 2026.1 建的，2018 打不开，而且它本来就在仓库外，不该传阅。
+
+**Vivado 不在 PATH 怎么办**：命令行调用必须用绝对路径。2026.1 装在 `C:\AMDDesignTools\2026.1\Vivado\bin\vivado.bat`（AMD 收购后改了目录名，**不是** `C:\Xilinx\`）；2018.x 一般在 `C:\Xilinx\Vivado\2018.3\bin\vivado.bat`。
 
 ## 回归清单（每周集成日跑一遍）
 
