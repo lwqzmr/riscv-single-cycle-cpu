@@ -48,9 +48,9 @@ source ./run_sim.tcl tb_alu
 | Vivado 2026.1 正版（集成基准环境） | 可以 | 脚本在这里实测通过 |
 | Vivado 2018.x | 应该可以 | Tcl 命令都支持，**未实测**；跑不通把第一条红字发群 |
 | 只有免费 WebPACK 授权 | 可以 | 脚本用的 `xc7a35t` 在免费范围内 |
-| 无授权（非正版） | 可以 | 仿真 `xsim` 不走器件授权检查；综合、生成 bitstream 才受限 |
+| 无器件授权（仅行为仿真） | 可以 | 仿真 `xsim` 不走器件授权检查；综合、生成 bitstream 才受限 |
 
-**不要做的事**：去打开集成那边的 `final_lab.xpr`。那个工程是 2026.1 建的，2018 打不开，而且它本来就在仓库外，不该传阅。
+**注意版本**：`final_lab.xpr` 是 2026.1 建的，2018 打不开；用 2026.1 集成环境可打开 `D:\digital_electronics_final_lab\final_lab\final_lab.xpr`（步骤见 `AI任务书_README改写.md` 路径 A）；版本不匹配时不要打开，也不要传阅仓库外工程。
 
 **Vivado 不在 PATH 怎么办**：命令行调用必须用绝对路径。2026.1 装在 `C:\AMDDesignTools\2026.1\Vivado\bin\vivado.bat`（AMD 收购后改了目录名，**不是** `C:\Xilinx\`）；2018.x 一般在 `C:\Xilinx\Vivado\2018.3\bin\vivado.bat`。
 

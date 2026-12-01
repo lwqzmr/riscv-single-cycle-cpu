@@ -10,7 +10,7 @@
 | --- | --- | --- |
 | `w2_add_sw.hex` | 第 2 周验收：addi / addi / add / sw | `mem[0] = 8` |
 | （待补）`w3_sum.hex` | 第 3 周：1 到 10 求和 | `mem[0] = 55` |
-| （待补）`w4_all.hex` | 第 4 周：and / or / lw 全套 | 四个地址全对 |
+| （待补）`w4_all.hex` | 第 4 周：and / or / lw 全套 | 三个已知地址全对（and=3 / or=15 / sub=12）；第四个地址待定义 |
 
 ## `.hex` 格式
 
