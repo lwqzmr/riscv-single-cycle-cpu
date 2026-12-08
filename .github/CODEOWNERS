@@ -22,7 +22,7 @@
 
 # ---------- 硬件：一人一个 .v，只有 owner 能改 ----------
 /rtl/pc.v           @lwqzmr   # 01 杨佳霖
-/rtl/imem.v         @lwqzmr   # 02 段俊俊
+/rtl/imem.v         @danweijungu11   # 02 段俊俊
 /rtl/decoder.v      @lwqzmr   # 03 刘濮源
 /rtl/imm_gen.v      @manba-out-2467   # 04 李智鹏
 /rtl/regfile.v      @lwqzmr   # 05 周祖阳
@@ -32,7 +32,7 @@
 /rtl/cpu_top.v      @lwqzmr   # 09 冉心定（顶层集成，属硬件）
 
 # ---------- 软件：按数据通路分，每块拥有自己的 tb 与程序 ----------
-/prog/w2_add_sw.*   @lwqzmr   # 10 冬梓博（运算通路）
+/prog/w2_add_sw.*   @EPo111742   # 10 冬梓博（运算通路）
 /prog/w4_all.*      @lwqzmr   # 11 张升宇（访存通路，与 10 共用）
 /prog/w3_sum.*      @lwqzmr   # 12 梁铭皓（控制流）
 /prog/w4_jal.*      @lwqzmr   # 12 梁铭皓（控制流）
@@ -42,7 +42,7 @@
 # ---------- 个人作业目录：一人一格，只改自己的 ----------
 /members/             @lwqzmr   # 各人只改自己的子目录
 /members/01-杨佳霖/   @lwqzmr   # 01 杨佳霖 硬件
-/members/02-段俊俊/   @lwqzmr   # 02 段俊俊 硬件
+/members/02-段俊俊/   @danweijungu11   # 02 段俊俊 硬件
 /members/03-刘濮源/   @lwqzmr   # 03 刘濮源 硬件
 /members/04-李智鹏/   @manba-out-2467   # 04 李智鹏 硬件
 /members/05-周祖阳/   @lwqzmr   # 05 周祖阳 硬件
@@ -50,7 +50,7 @@
 /members/07-全森澧/   @unghgj   # 07 全森澧 硬件
 /members/08-常博涵/   @changbohan573-cmyk   # 08 常博涵 硬件
 /members/09-冉心定/   @lwqzmr   # 09 冉心定 集成
-/members/10-冬梓博/   @lwqzmr   # 10 冬梓博 软件
+/members/10-冬梓博/   @EPo111742   # 10 冬梓博 软件
 /members/11-张升宇/   @lwqzmr   # 11 张升宇 软件
 /members/12-梁铭皓/   @lwqzmr   # 12 梁铭皓 软件
 /members/13-邓阳博/   @lwqzmr   # 13 邓阳博 软件
