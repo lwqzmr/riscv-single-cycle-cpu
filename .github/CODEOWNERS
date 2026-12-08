@@ -28,7 +28,7 @@
 /rtl/regfile.v      @lwqzmr   # 05 周祖阳
 /rtl/alu.v          @lwqzmr   # 06 甘文伟
 /rtl/branch_unit.v  @unghgj   # 07 全森澧
-/rtl/dmem.v         @lwqzmr   # 08 常博涵
+/rtl/dmem.v         @changbohan573-cmyk   # 08 常博涵
 /rtl/cpu_top.v      @lwqzmr   # 09 冉心定（顶层集成，属硬件）
 
 # ---------- 软件：按数据通路分，每块拥有自己的 tb 与程序 ----------
@@ -48,7 +48,7 @@
 /members/05-周祖阳/   @lwqzmr   # 05 周祖阳 硬件
 /members/06-甘文伟/   @lwqzmr   # 06 甘文伟 硬件
 /members/07-全森澧/   @unghgj   # 07 全森澧 硬件
-/members/08-常博涵/   @lwqzmr   # 08 常博涵 硬件
+/members/08-常博涵/   @changbohan573-cmyk   # 08 常博涵 硬件
 /members/09-冉心定/   @lwqzmr   # 09 冉心定 集成
 /members/10-冬梓博/   @lwqzmr   # 10 冬梓博 软件
 /members/11-张升宇/   @lwqzmr   # 11 张升宇 软件
