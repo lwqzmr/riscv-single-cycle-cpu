@@ -24,7 +24,7 @@
 /rtl/pc.v           @lwqzmr   # 01 杨佳霖
 /rtl/imem.v         @lwqzmr   # 02 段俊俊
 /rtl/decoder.v      @lwqzmr   # 03 刘濮源
-/rtl/imm_gen.v      @lwqzmr   # 04 李智鹏
+/rtl/imm_gen.v      @manba-out-2467   # 04 李智鹏
 /rtl/regfile.v      @lwqzmr   # 05 周祖阳
 /rtl/alu.v          @lwqzmr   # 06 甘文伟
 /rtl/branch_unit.v  @unghgj   # 07 全森澧
@@ -44,7 +44,7 @@
 /members/01-杨佳霖/   @lwqzmr   # 01 杨佳霖 硬件
 /members/02-段俊俊/   @lwqzmr   # 02 段俊俊 硬件
 /members/03-刘濮源/   @lwqzmr   # 03 刘濮源 硬件
-/members/04-李智鹏/   @lwqzmr   # 04 李智鹏 硬件
+/members/04-李智鹏/   @manba-out-2467   # 04 李智鹏 硬件
 /members/05-周祖阳/   @lwqzmr   # 05 周祖阳 硬件
 /members/06-甘文伟/   @lwqzmr   # 06 甘文伟 硬件
 /members/07-全森澧/   @unghgj   # 07 全森澧 硬件
