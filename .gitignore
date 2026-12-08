@@ -74,3 +74,7 @@ venv/
 # report 下的源码快照与 zip 由 report/打包.ps1 生成，不入库
 report/vivado/
 
+
+# ---------- 个人自测产物 ----------
+*.vvp
+out.vvp

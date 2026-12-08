@@ -39,6 +39,23 @@
 /prog/w4_full.*     @lwqzmr   # 13 邓阳博（全指令回归）
 /tb/                @lwqzmr   # 软件组 + 各硬件 owner 的自测 tb
 
+# ---------- 个人作业目录：一人一格，只改自己的 ----------
+/members/             @lwqzmr   # 各人只改自己的子目录
+/members/01-杨佳霖/   @lwqzmr   # 01 杨佳霖 硬件
+/members/02-段俊俊/   @lwqzmr   # 02 段俊俊 硬件
+/members/03-刘濮源/   @lwqzmr   # 03 刘濮源 硬件
+/members/04-李智鹏/   @lwqzmr   # 04 李智鹏 硬件
+/members/05-周祖阳/   @lwqzmr   # 05 周祖阳 硬件
+/members/06-甘文伟/   @lwqzmr   # 06 甘文伟 硬件
+/members/07-全森澧/   @lwqzmr   # 07 全森澧 硬件
+/members/08-常博涵/   @lwqzmr   # 08 常博涵 硬件
+/members/09-冉心定/   @lwqzmr   # 09 冉心定 集成
+/members/10-冬梓博/   @lwqzmr   # 10 冬梓博 软件
+/members/11-张升宇/   @lwqzmr   # 11 张升宇 软件
+/members/12-梁铭皓/   @lwqzmr   # 12 梁铭皓 软件
+/members/13-邓阳博/   @lwqzmr   # 13 邓阳博 软件
+/members/14-林家强/   @lwqzmr   # 14 林家强 文档
+
 # ---------- 文档与交付 ----------
 /report/            @lwqzmr   # 14 林家强（文档与交付）
 /docs/verification.md @lwqzmr # 13 邓阳博（回归报告）

@@ -81,6 +81,7 @@ riscv-single-cycle-cpu/             ← 仓库根目录（D:\digital_electronics
 ├─ sim/                              ← 仿真脚本与批量回归
 ├─ docs/                             ← 接口表、波形、问题记录（团队的记忆）
 │  └─ waveforms/                     ← 波形截图
+├─ members/                          ← 每人一个目录，放自己的作业（不参与编译）
 ├─ report/                           ← 报告与 PPT（期末才放）
 ├─ archive/                          ← 弃用版本、实验性代码
 ├─ .github/                          ← PR / Issue 模板
@@ -99,6 +100,7 @@ riscv-single-cycle-cpu/             ← 仓库根目录（D:\digital_electronics
 | `docs/` | 接口表、波形截图、问题记录 | 全员可加；`interface.md` **只有集成能改** | 中文文件名可以，**不要用空格** |
 | `report/` | 报告 docx/pdf、PPT | 报告负责人 | `期末报告_v3.docx` 这种带版本号的 |
 | `archive/` | 弃用代码、失败尝试 | 谁弃用谁搬 | `模块名_弃用原因.v` |
+| `members/<编号>-<姓名>/` | 个人的重写版 .v、自写 tb、差异说明 | **只有本人** | 目录固定为 `01-杨佳霖` 这种，见 `members/README.md` |
 
 ### 2.2 我新建了一个东西，该放哪？
 
