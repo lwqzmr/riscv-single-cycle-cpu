@@ -15,7 +15,7 @@
 
 # ---------- 顶层与配置 ----------
 /*                  @lwqzmr   # 组级文件（README / AGENTS / CONTRIBUTING）
-/.github/           @lwqzmr   # 14 林家强（文档）
+/.github/           @tomatolsr   # 14 林家强（文档）
 
 # ---------- 接口契约：全组共守，改动要全组通知 ----------
 /docs/interface.md  @lwqzmr   # 09 冉心定（集成）
@@ -54,8 +54,8 @@
 /members/11-张升宇/   @lwqzmr   # 11 张升宇 软件
 /members/12-梁铭皓/   @lwqzmr   # 12 梁铭皓 软件
 /members/13-邓阳博/   @lwqzmr   # 13 邓阳博 软件
-/members/14-林家强/   @lwqzmr   # 14 林家强 文档
+/members/14-林家强/   @tomatolsr   # 14 林家强 文档
 
 # ---------- 文档与交付 ----------
-/report/            @lwqzmr   # 14 林家强（文档与交付）
+/report/            @tomatolsr   # 14 林家强（文档与交付）
 /docs/verification.md @lwqzmr # 13 邓阳博（回归报告）
