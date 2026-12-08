@@ -1,0 +1,44 @@
+# ==========================================================
+# CODEOWNERS —— 谁拥有哪个文件
+#
+# GitHub 在收到 PR 时，按这里自动指定 reviewer 并卡审批。
+# 路径规则：从上往下匹配，最后一条生效。
+#
+# 现状：14 个人的 GitHub 用户名还没收齐，先统一挂 @lwqzmr（冉心定，集成）作过渡，
+# 每位 owner 的姓名写在行尾注释里。收齐用户名后把对应的 @lwqzmr 换成本人即可，
+# 一行一个人，不用动其他内容。
+#
+# 生效条件：仓库 Settings → Branches → main 的规则里，
+# 勾上 "Require review from Code Owners"，本文件才有强制力。
+# 用户名替换完再勾，否则自己提的 PR 会卡在自己名下（GitHub 不允许自批）。
+# ==========================================================
+
+# ---------- 顶层与配置 ----------
+/*                  @lwqzmr   # 组级文件（README / AGENTS / CONTRIBUTING）
+/.github/           @lwqzmr   # 14 林家强（文档）
+
+# ---------- 接口契约：全组共守，改动要全组通知 ----------
+/docs/interface.md  @lwqzmr   # 09 冉心定（集成）
+
+# ---------- 硬件：一人一个 .v，只有 owner 能改 ----------
+/rtl/pc.v           @lwqzmr   # 01 杨佳霖
+/rtl/imem.v         @lwqzmr   # 02 段俊俊
+/rtl/decoder.v      @lwqzmr   # 03 刘濮源
+/rtl/imm_gen.v      @lwqzmr   # 04 李智鹏
+/rtl/regfile.v      @lwqzmr   # 05 周祖阳
+/rtl/alu.v          @lwqzmr   # 06 甘文伟
+/rtl/branch_unit.v  @lwqzmr   # 07 全森澧
+/rtl/dmem.v         @lwqzmr   # 08 常博涵
+/rtl/cpu_top.v      @lwqzmr   # 09 冉心定（顶层集成，属硬件）
+
+# ---------- 软件：按数据通路分，每块拥有自己的 tb 与程序 ----------
+/prog/w2_add_sw.*   @lwqzmr   # 10 冬梓博（运算通路）
+/prog/w4_all.*      @lwqzmr   # 11 张升宇（访存通路，与 10 共用）
+/prog/w3_sum.*      @lwqzmr   # 12 梁铭皓（控制流）
+/prog/w4_jal.*      @lwqzmr   # 12 梁铭皓（控制流）
+/prog/w4_full.*     @lwqzmr   # 13 邓阳博（全指令回归）
+/tb/                @lwqzmr   # 软件组 + 各硬件 owner 的自测 tb
+
+# ---------- 文档与交付 ----------
+/report/            @lwqzmr   # 14 林家强（文档与交付）
+/docs/verification.md @lwqzmr # 13 邓阳博（回归报告）
