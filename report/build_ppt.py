@@ -16,8 +16,11 @@ from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 from pptx.oxml.ns import qn
 from pptx.util import Emu, Inches, Pt
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-OUT = os.path.join(ROOT, "report", "答辩PPT_v1.pptx")
+BASE = os.path.dirname(os.path.abspath(__file__))
+# 波形图可能和脚本同目录，也可能在 vivado/ 下（交付包布局），自动选存在的那个
+ASSET = BASE if os.path.isdir(os.path.join(BASE, "waveforms")) else os.path.join(BASE, "vivado")
+ROOT = ASSET
+OUT = os.path.join(BASE, "答辩PPT_v2.pptx")
 
 NAVY = RGBColor(0x12, 0x3F, 0x7C)
 TEAL = RGBColor(0x0F, 0x6B, 0x52)
@@ -197,7 +200,7 @@ def s01_cover(prs):
     text(s, 0.95, 3.05, 12.0, 0.6, "从指令语义推出电路 —— 十条指令、九个模块、一次可复现的验证",
          size=17, color=RGBColor(0xC7, 0xD8, 0xEE))
     text(s, 0.95, 5.55, 6.0, 1.2,
-         ["【组号】 · 共 14 人", "汇报人：【姓名】", "2026 年 12 月"],
+         ["【组号】 · 14 人（硬件 9 / 软件 4 / 文档 1）", "汇报人：【姓名】", "2026 年 12 月"],
          size=13, color=RGBColor(0xC7, 0xD8, 0xEE), line_spacing=1.5)
 
 
@@ -209,7 +212,7 @@ def s02_agenda(prs):
              ("03", "指令与控制逻辑", "十条指令、五种格式、八个控制信号"),
              ("04", "模块设计要点", "decoder / imm_gen / regfile / 顶层三选一"),
              ("05", "验证与结果", "三层验证、波形证据、13/13 回归"),
-             ("06", "分工与小结", "14 人怎么分、踩过的六个坑")]
+             ("06", "分工与计划", "9 硬件 + 4 软件 + 1 文档，下周怎么优化")]
     x, y = 0.9, 1.85
     for i, (num, t, d) in enumerate(items):
         col = i % 2
@@ -624,30 +627,34 @@ def s17_result(prs):
 
 def s18_team(prs):
     s = new_slide(prs)
-    header(s, "06 分工与小结", "14 人各一格，每格都有明确交付物", 18)
-    groups = [("10 人", "指令验证", "每人一条指令：写测试程序、跑仿真、判读波形", TEAL),
-              ("1 人", "顶层集成", "cpu_top 接线与端口契约的守门人", NAVY),
-              ("2 人", "验证 A / B", "8 个单元 tb；5 组程序测试与回归", NAVY),
-              ("1 人", "文档与汇报", "报告、PPT、提交包", TEAL)]
-    for i, (num, nm, d, col) in enumerate(groups):
-        bx = 0.9 + i * 2.98
-        rect(s, bx, 1.72, 2.7, 1.55, fill=LIGHT, line=None, radius=True)
-        text(s, bx + 0.22, 1.88, 2.3, 0.45, num, size=22, bold=True, color=col)
-        text(s, bx + 0.22, 2.36, 2.3, 0.3, nm, size=12, bold=True, color=INK)
-        text(s, bx + 0.22, 2.70, 2.35, 0.5, d, size=9.5, color=GRAY, line_spacing=1.25)
-    rect(s, 0.9, 3.55, 11.5, 1.05, fill=RGBColor(0xEC, 0xF2, 0xFA), line=None, radius=True)
-    text(s, 1.15, 3.70, 11.0, 0.8,
-         ["为什么要让「写模块的人」和「验模块的人」分开？",
-          "避免自己验自己 —— 实现与验证相互独立，错误才容易被抓出来。"],
-         size=12.5, color=NAVY, line_spacing=1.4)
-    text(s, 0.9, 4.92, 11.5, 0.4, "三句话小结", size=14, bold=True, color=INK)
-    sums = [("RISC-V 给的是验收标准，不是电路图", "从指令语义推数据通路，才是这次真正做的事"),
-            ("单周期里「算」和「存」是两件事", "组合逻辑负责算，三个上升沿负责存"),
-            ("能复现，才算真的做出来", "13 个 tb、5 张 VCD 渲染波形、一条命令重跑")]
-    for i, (t1, t2) in enumerate(sums):
-        by = 5.30 + i * 0.52
-        rect(s, 0.9, by + 0.11, 0.07, 0.07, fill=NAVY)
-        text(s, 1.12, by, 10.9, 0.35, t1 + "　—　" + t2, size=11.5, color=INK)
+    header(s, "06 分工与计划", "14 人：9 硬件 + 4 软件 + 1 文档", 18)
+    text(s, 0.9, 1.36, 11.6, 0.34,
+         "本周共性：硬件按 interface.md 的端口从零写一遍，自写 ≥5 用例激励自证；"
+         "软件不重写，认领现成程序，逐拍讲清信号来龙去脉。",
+         size=9.5, color=GRAY)
+    rows = [
+        ["01", "pc.v　程序计数器", "激励含复位中途拉低、半拍时序", "加 stall / halt，配顶层停机"],
+        ["02", "imem.v　指令存储器", "激励含越界取指，应读到 nop", "自加载 hex，去掉 tb 层次引用"],
+        ["03", "decoder.v　主译码器", "10 条指令 × 8 个控制信号逐条比对", "扩展 lui / auipc"],
+        ["04", "imm_gen.v　立即数生成", "I / S / B / J 四型，含负数与极值", "支持 U 型，覆盖全 32 位"],
+        ["05", "regfile.v　寄存器堆", "x0 读写双保护、两读口独立", "写后直通，减轻读依赖"],
+        ["06", "alu.v　算术逻辑单元", "加减与或、溢出回绕、非法 op", "扩展 slt / sll / srl"],
+        ["07", "branch_unit.v　分支比较", "四态 × 相等/不等 全覆盖", "扩展 blt / bge"],
+        ["08", "dmem.v　数据存储器", "写使能、同址覆盖、邻字不串", "加字节写使能 sb / sh"],
+        ["09", "cpu_top.v　顶层集成", "全组端口核对表，签字冻结契约", "加 halt，治程序跑完空转"],
+        ["10", "软件 · 运算通路", "addi / add / sub / and / or 跑通判读", "边界程序：溢出、全 1、负数"],
+        ["11", "软件 · 访存通路", "lw / sw 地址计算与写后回读", "非对齐、地址回卷、同址覆盖"],
+        ["12", "软件 · 控制流", "beq / bne / jal 命中与不命中", "嵌套分支、双向跳转"],
+        ["13", "软件 · 全指令回归", "10 条组合程序，双工具链结果一致", "自动回归脚本，一键出结论"],
+        ["14", "文档与交付", "补名单组号、重打交付包", "报告补实测数据与优化结论"],
+    ]
+    table(s, 0.9, 1.78, 11.65,
+          ["#", "角色（文件）", "本周：认领与自证", "下周：优化方向"],
+          rows, col_w=[0.55, 3.05, 4.55, 3.5], fs=9, row_h=0.288)
+    text(s, 0.9, 6.42, 11.6, 0.34,
+         "切法　—　硬件按文件：9 个 .v 各一个 owner，权限边界清楚；"
+         "软件按数据通路：4 条通路盖住 10 条指令，不重不漏。",
+         size=9.5, color=NAVY, bold=True)
 
 
 def build():
