@@ -33,7 +33,7 @@
 
 # ---------- 软件：按数据通路分，每块拥有自己的 tb 与程序 ----------
 /prog/w2_add_sw.*   @EPo111742   # 10 冬梓博（运算通路）
-/prog/w4_all.*      @lwqzmr   # 11 张升宇（访存通路，与 10 共用）
+/prog/w4_all.*      @uyyiii   # 11 张升宇（访存通路，与 10 共用）
 /prog/w3_sum.*      @lwqzmr   # 12 梁铭皓（控制流）
 /prog/w4_jal.*      @lwqzmr   # 12 梁铭皓（控制流）
 /prog/w4_full.*     @lwqzmr   # 13 邓阳博（全指令回归）
@@ -51,7 +51,7 @@
 /members/08-常博涵/   @changbohan573-cmyk   # 08 常博涵 硬件
 /members/09-冉心定/   @lwqzmr   # 09 冉心定 集成
 /members/10-冬梓博/   @EPo111742   # 10 冬梓博 软件
-/members/11-张升宇/   @lwqzmr   # 11 张升宇 软件
+/members/11-张升宇/   @uyyiii   # 11 张升宇 软件
 /members/12-梁铭皓/   @lwqzmr   # 12 梁铭皓 软件
 /members/13-邓阳博/   @lwqzmr   # 13 邓阳博 软件
 /members/14-林家强/   @tomatolsr   # 14 林家强 文档
