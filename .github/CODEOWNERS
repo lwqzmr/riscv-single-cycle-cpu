@@ -21,7 +21,7 @@
 /docs/interface.md  @lwqzmr   # 09 冉心定（集成）
 
 # ---------- 硬件：一人一个 .v，只有 owner 能改 ----------
-/rtl/pc.v           @lwqzmr   # 01 杨佳霖
+/rtl/pc.v           @Yangjl325   # 01 杨佳霖
 /rtl/imem.v         @danweijungu11   # 02 段俊俊
 /rtl/decoder.v      @Liupy66   # 03 刘濮源
 /rtl/imm_gen.v      @manba-out-2467   # 04 李智鹏
@@ -41,7 +41,7 @@
 
 # ---------- 个人作业目录：一人一格，只改自己的 ----------
 /members/             @lwqzmr   # 各人只改自己的子目录
-/members/01-杨佳霖/   @lwqzmr   # 01 杨佳霖 硬件
+/members/01-杨佳霖/   @Yangjl325   # 01 杨佳霖 硬件
 /members/02-段俊俊/   @danweijungu11   # 02 段俊俊 硬件
 /members/03-刘濮源/   @Liupy66   # 03 刘濮源 硬件
 /members/04-李智鹏/   @manba-out-2467   # 04 李智鹏 硬件
