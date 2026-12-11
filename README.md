@@ -100,6 +100,7 @@ riscv-single-cycle-cpu/             ← 仓库根目录（D:\digital_electronics
 ├─ docs/                             ← 接口表、波形、问题记录（团队的记忆）
 │  └─ waveforms/                     ← 波形截图
 ├─ 疑问登记.md                        ← 全组共用：只写疑问，只追加，不解答
+├─ for-ai.md                         ← 给 AI 助手的入口（外部 AI 读这一个链接就够）
 ├─ members/                          ← 每人一个目录，放自己的作业（不参与编译）
 ├─ report/                           ← 报告与 PPT（期末才放）
 ├─ archive/                          ← 弃用版本、实验性代码
