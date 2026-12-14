@@ -14,6 +14,7 @@
 | 读单个文件 | `https://raw.githubusercontent.com/lwqzmr/riscv-single-cycle-cpu/main/<路径>` | ❌ `github.com/.../blob/...`（430KB HTML，JS 渲染） |
 | 列目录 | `https://api.github.com/repos/lwqzmr/riscv-single-cycle-cpu/contents/<目录>?ref=main` | ❌ 网页目录页 |
 | 拉整个仓库 | `git clone https://github.com/lwqzmr/riscv-single-cycle-cpu.git` | — |
+| **一次读完全部代码** | `https://raw.githubusercontent.com/lwqzmr/riscv-single-cycle-cpu/main/AI_FULL_CODE.md`（90 KB，34 个文件） | — |
 
 仓库是 **public**，以上三种都无需认证。
 
