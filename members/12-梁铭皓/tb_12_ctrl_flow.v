@@ -11,7 +11,7 @@
 //           vvp tb12.out
 //           或 Vivado：Add Sources 加入 rtl/*.v 与本文件，Set as Top 后 Run Simulation。
 // 注意    : 若工具链读不了含中文的 hex 路径，把 12_ctrl_flow.hex 临时复制到仓库根，
-//           并把下面的 $readmemh 路径改成 "12_ctrl_flow.hex"。
+//           hex 统一放 prog/ 下，与其余 13 个 tb 一致；$readmemh 不支持中文路径。
 //==========================================================
 `timescale 1ns / 1ps
 
@@ -81,7 +81,7 @@ module tb_12_ctrl_flow;
         rst_n   = 1'b0;
 
         #1;
-        $readmemh("members/12-梁铭皓/12_ctrl_flow.hex", u_cpu.u_imem.mem, 0, 19);
+        $readmemh("prog/12_ctrl_flow.hex", u_cpu.u_imem.mem, 0, 19);
         $display("已加载 members/12-梁铭皓/12_ctrl_flow.hex");
 
         #99;
