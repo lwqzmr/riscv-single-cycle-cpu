@@ -36,7 +36,7 @@
 /prog/w4_all.*      @uyyiii   # 11 张升宇（访存通路，与 10 共用）
 /prog/w3_sum.*      @LMH771   # 12 梁铭皓（控制流）
 /prog/w4_jal.*      @LMH771   # 12 梁铭皓（控制流）
-/prog/w4_full.*     @lwqzmr   # 13 邓阳博（全指令回归）
+/prog/w4_full.*     @dengyb123456   # 13 邓阳博（全指令回归）
 /tb/                @lwqzmr   # 软件组 + 各硬件 owner 的自测 tb
 
 # ---------- 个人作业目录：一人一格，只改自己的 ----------
@@ -53,9 +53,9 @@
 /members/10-冬梓博/   @EPo111742   # 10 冬梓博 软件
 /members/11-张升宇/   @uyyiii   # 11 张升宇 软件
 /members/12-梁铭皓/   @LMH771   # 12 梁铭皓 软件
-/members/13-邓阳博/   @lwqzmr   # 13 邓阳博 软件
+/members/13-邓阳博/   @dengyb123456   # 13 邓阳博 软件
 /members/14-林家强/   @tomatolsr   # 14 林家强 文档
 
 # ---------- 文档与交付 ----------
 /report/            @tomatolsr   # 14 林家强（文档与交付）
-/docs/verification.md @lwqzmr # 13 邓阳博（回归报告）
+/docs/verification.md @dengyb123456 # 13 邓阳博（回归报告）
