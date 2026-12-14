@@ -25,7 +25,7 @@
 /rtl/imem.v         @danweijungu11   # 02 段俊俊
 /rtl/decoder.v      @Liupy66   # 03 刘濮源
 /rtl/imm_gen.v      @manba-out-2467   # 04 李智鹏
-/rtl/regfile.v      @lwqzmr   # 05 周祖阳
+/rtl/regfile.v      @xinshi-zsu   # 05 周祖阳
 /rtl/alu.v          @owowss   # 06 甘文伟
 /rtl/branch_unit.v  @unghgj   # 07 全森澧
 /rtl/dmem.v         @changbohan573-cmyk   # 08 常博涵
@@ -45,7 +45,7 @@
 /members/02-段俊俊/   @danweijungu11   # 02 段俊俊 硬件
 /members/03-刘濮源/   @Liupy66   # 03 刘濮源 硬件
 /members/04-李智鹏/   @manba-out-2467   # 04 李智鹏 硬件
-/members/05-周祖阳/   @lwqzmr   # 05 周祖阳 硬件
+/members/05-周祖阳/   @xinshi-zsu   # 05 周祖阳 硬件
 /members/06-甘文伟/   @owowss   # 06 甘文伟 硬件
 /members/07-全森澧/   @unghgj   # 07 全森澧 硬件
 /members/08-常博涵/   @changbohan573-cmyk   # 08 常博涵 硬件
