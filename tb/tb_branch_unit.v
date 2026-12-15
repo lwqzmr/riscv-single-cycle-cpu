@@ -1,22 +1,12 @@
-//==========================================================
-// 文件名  : tb_branch_unit.v
-// 模块名  : tb_branch_unit
-// 功能    : branch_unit 单元测试：00 不跳 / 01 beq / 10 bne / 11 非法
-// 作者    : 员工四（独立全流程）
-// 日期    : 2026-12-01
-//==========================================================
 `timescale 1ns / 1ps
 
 module tb_branch_unit;
-
-    reg  [31:0] a;
-    reg  [31:0] b;
-    reg  [1:0]  branch_op;
+    reg  [31:0] a, b;
+    reg  [2:0]  branch_op;
     wire        taken;
+    integer     errors;
 
-    integer err_cnt;
-
-    branch_unit u_branch_unit (
+    branch_unit u_dut (
         .a         (a),
         .b         (b),
         .branch_op (branch_op),
@@ -24,38 +14,43 @@ module tb_branch_unit;
     );
 
     task check;
-        input [127:0] name;
-        input         got;
+        input [2:0]   op;
+        input [31:0]  ia, ib;
         input         exp;
+        input [127:0] tag;
         begin
-            if (got !== exp) begin
-                $display("FAIL: %0s  got=%b  exp=%b", name, got, exp);
-                err_cnt = err_cnt + 1;
-            end else begin
-                $display("PASS: %0s  = %b", name, got);
+            branch_op = op; a = ia; b = ib; #1;
+            if (taken !== exp) begin
+                $display("FAIL [%0s]: taken=%b exp=%b", tag, taken, exp);
+                errors = errors + 1;
             end
         end
     endtask
 
     initial begin
-        err_cnt = 0;
+        errors = 0;
+        check(3'b000, 32'd5, 32'd5, 1'b0, "NONE");
+        check(3'b001, 32'd5, 32'd5, 1'b1, "BEQ_T");
+        check(3'b001, 32'd5, 32'd6, 1'b0, "BEQ_F");
+        check(3'b010, 32'd5, 32'd6, 1'b1, "BNE_T");
+        check(3'b010, 32'd5, 32'd5, 1'b0, "BNE_F");
+        // 有符号 -1 (0xFFFFFFFF) vs +1 (0x00000001)
+        check(3'b011, 32'hFFFF_FFFF, 32'h0000_0001, 1'b1, "BLT_T");
+        check(3'b011, 32'h0000_0001, 32'hFFFF_FFFF, 1'b0, "BLT_F");
+        check(3'b100, 32'h0000_0001, 32'hFFFF_FFFF, 1'b1, "BGE_T");
+        check(3'b100, 32'hFFFF_FFFF, 32'hFFFF_FFFF, 1'b1, "BGE_EQ");
+        check(3'b100, 32'hFFFF_FFFF, 32'h0000_0001, 1'b0, "BGE_F");
+        // 无符号 0xFFFFFFFF > 1
+        check(3'b101, 32'hFFFF_FFFF, 32'h0000_0001, 1'b0, "BLTU_F");
+        check(3'b101, 32'h0000_0001, 32'hFFFF_FFFF, 1'b1, "BLTU_T");
+        check(3'b110, 32'hFFFF_FFFF, 32'h0000_0001, 1'b1, "BGEU_T");
+        check(3'b110, 32'h0000_0001, 32'hFFFF_FFFF, 1'b0, "BGEU_F");
+        check(3'b111, 32'd0, 32'd0, 1'b0, "illegal_op");
 
-        a = 32'd5; b = 32'd5;
-        branch_op = 2'b00; #1; check("00 不跳（相等也一样）", taken, 1'b0);
-        branch_op = 2'b01; #1; check("01 beq 相等", taken, 1'b1);
-        branch_op = 2'b10; #1; check("10 bne 相等", taken, 1'b0);
-        branch_op = 2'b11; #1; check("11 非法", taken, 1'b0);
-
-        a = 32'd5; b = 32'd6;
-        branch_op = 2'b01; #1; check("01 beq 不等", taken, 1'b0);
-        branch_op = 2'b10; #1; check("10 bne 不等", taken, 1'b1);
-
-        if (err_cnt == 0)
+        if (errors == 0)
             $display("=== tb_branch_unit PASS: 0 error ===");
         else
-            $display("=== tb_branch_unit FAIL: %0d error ===", err_cnt);
-
+            $display("=== tb_branch_unit FAIL: %0d error ===", errors);
         $finish;
     end
-
 endmodule
