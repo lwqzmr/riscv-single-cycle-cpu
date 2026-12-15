@@ -27,3 +27,18 @@ vivado -mode batch -source sim/run_sim.tcl -tclargs tb_cpu_w4_full
 
 - 只改自己这个目录，不要动 `rtl/`、`tb/`、`prog/` 里的公共文件。
 - 发现问题写进 `docs/issues.md`，不要自己改别人的模块。
+
+---
+
+## 完成情况（2026-12-14）
+
+| 文件 | 状态 |
+| --- | --- |
+| `判读记录.md` | 已完成：W3/W4 逐拍表 + 自写 `12_ctrl_flow` 四条控制流路径判读 |
+| `12_ctrl_flow.s` / `12_ctrl_flow.hex` | 已完成：覆盖 beq/bne 命中与不命中、jal 链接/目标、jal rd=x0 |
+| `tb_12_ctrl_flow.v` | 已写好（自检查 + VCD），待在有 Icarus/Vivado 的机器上实跑 |
+| `12_ctrl_flow_check.py` / `12_ctrl_flow_trace.txt` | 已实跑，参考模型自检 `PASS: 0 error` |
+
+说明：本目录中没有改动 `rtl/` / `tb/` / `prog/` 的公共文件。
+逐拍数据按 `rtl/` 真值表推演，并与 `docs/verification.md` 中已有 13/13 tb PASS 的终值交叉核对；
+本次工作环境未安装 Icarus / Vivado，所以新 tb 的 VCD 未在本机生成。
