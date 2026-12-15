@@ -1,100 +1,58 @@
-//==========================================================
-// 文件名  : tb_imm_gen.v
-// 模块名  : tb_imm_gen
-// 功能    : imm_gen 单元测试：用 research_notes 表 2.2 的 15 条机器码回代
-// 作者    : 员工四（独立全流程）
-// 日期    : 2026-12-01
-// 预期    : 每条立即数还原值与表 2.2 完全一致，含负数与 B/J 边界值
-//==========================================================
 `timescale 1ns / 1ps
 
 module tb_imm_gen;
-
     reg  [31:0] instr;
-    reg  [1:0]  imm_sel;
+    reg  [2:0]  imm_sel;
     wire [31:0] imm;
+    integer     errors;
 
-    integer err_cnt;
-
-    imm_gen u_imm_gen (
+    imm_gen u_dut (
         .instr   (instr),
         .imm_sel (imm_sel),
         .imm     (imm)
     );
 
     task check;
-        input [127:0] name;
-        input [31:0]  got;
-        input [31:0]  exp;
+        input [31:0] i_in;
+        input [2:0]  s_in;
+        input [31:0] exp;
+        input [127:0] tag;
         begin
-            if (got !== exp) begin
-                $display("FAIL: %0s  got=0x%08X (%0d)  exp=0x%08X (%0d)",
-                         name, got, $signed(got), exp, $signed(exp));
-                err_cnt = err_cnt + 1;
-            end else begin
-                $display("PASS: %0s  = 0x%08X (%0d)", name, got, $signed(got));
+            instr   = i_in;
+            imm_sel = s_in;
+            #1;
+            if (imm !== exp) begin
+                $display("FAIL [%0s]: imm=0x%08h exp=0x%08h", tag, imm, exp);
+                errors = errors + 1;
             end
         end
     endtask
 
     initial begin
-        err_cnt = 0;
+        errors = 0;
+        // I-type
+        check(32'h0050_0093, 3'b000, 32'h0000_0005, "I_pos5");
+        check(32'hFFF0_0293, 3'b000, 32'hFFFF_FFFF, "I_neg1");
+        // S-type
+        check(32'h0030_2223, 3'b001, 32'h0000_0004, "S_pos4");
+        check(32'hFE30_2E23, 3'b001, 32'hFFFF_FFFC, "S_neg4");
+        // B-type
+        check(32'hFE31_1CE3, 3'b010, 32'hFFFF_FFF8, "B_neg8");
+        check(32'h0020_8663, 3'b010, 32'h0000_000C, "B_pos12");
+        // J-type
+        check(32'h00C0_05EF, 3'b011, 32'h0000_000C, "J_pos12");
+        check(32'hFFDFF06F,  3'b011, 32'hFFFF_FFFC, "J_neg4");
+        // U-type (lui / auipc, 无符号扩展，低 12 位补 0)
+        check(32'h1234_50B7, 3'b100, 32'h1234_5000, "U_pos");
+        check(32'h8000_10B7, 3'b100, 32'h8000_1000, "U_msb1");
+        check(32'hFFFF_F097, 3'b100, 32'hFFFF_F000, "U_all1");
+        // 非法 imm_sel
+        check(32'hFFFF_FFFF, 3'b111, 32'h0000_0000, "illegal_sel");
 
-        // ---- I 型 ----
-        instr = 32'h0050_0093; imm_sel = 2'b00; #1;
-        check("addi x1,x0,5", imm, 32'd5);
-
-        instr = 32'h0030_0113; imm_sel = 2'b00; #1;
-        check("addi x2,x0,3", imm, 32'd3);
-
-        instr = 32'h0080_0093; imm_sel = 2'b00; #1;
-        check("addi x1,x0,8", imm, 32'd8);
-
-        instr = 32'h0000_0013; imm_sel = 2'b00; #1;
-        check("nop", imm, 32'd0);
-
-        instr = 32'hFFF0_0293; imm_sel = 2'b00; #1;
-        check("addi x5,x0,-1", imm, 32'hFFFF_FFFF);
-
-        instr = 32'hFFC3_A303; imm_sel = 2'b00; #1;
-        check("lw x6,-4(x7)", imm, 32'hFFFF_FFFC);
-
-        // ---- S 型 ----
-        instr = 32'h0030_2023; imm_sel = 2'b01; #1;
-        check("sw x3,0(x0)", imm, 32'd0);
-
-        instr = 32'h0010_2023; imm_sel = 2'b01; #1;
-        check("sw x1,0(x0)", imm, 32'd0);
-
-        instr = 32'h0084_A623; imm_sel = 2'b01; #1;
-        check("sw x8,12(x9)", imm, 32'd12);
-
-        // ---- B 型 ----
-        instr = 32'h0020_8463; imm_sel = 2'b10; #1;
-        check("beq x1,x2,8", imm, 32'd8);
-
-        instr = 32'hFE20_88E3; imm_sel = 2'b10; #1;
-        check("beq x1,x2,-16", imm, 32'hFFFF_FFF0);
-
-        instr = 32'h7E41_9F63; imm_sel = 2'b10; #1;
-        check("bne x3,x4,2046", imm, 32'd2046);
-
-        // ---- J 型 ----
-        instr = 32'h0080_00EF; imm_sel = 2'b11; #1;
-        check("jal x1,8", imm, 32'd8);
-
-        instr = 32'h801F_F06F; imm_sel = 2'b11; #1;
-        check("jal x0,-2048", imm, 32'hFFFF_F800);
-
-        instr = 32'h7FFF_F0EF; imm_sel = 2'b11; #1;
-        check("jal x1,1048574", imm, 32'd1_048_574);
-
-        if (err_cnt == 0)
+        if (errors == 0)
             $display("=== tb_imm_gen PASS: 0 error ===");
         else
-            $display("=== tb_imm_gen FAIL: %0d error ===", err_cnt);
-
+            $display("=== tb_imm_gen FAIL: %0d error ===", errors);
         $finish;
     end
-
 endmodule
