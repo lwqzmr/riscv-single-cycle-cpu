@@ -1,99 +1,76 @@
-//==========================================================
-// 文件名  : tb_dmem.v
-// 模块名  : tb_dmem
-// 功能    : dmem 单元测试：组合读、上升沿写、mem_we 判据、addr[7:2]
-// 作者    : 员工四（独立全流程）
-// 日期    : 2026-12-01
-// 预期    : 写完立刻能组合读到；mem_we=0 时写不进去；
-//           0x0B 与 0x08 指向同一个字
-//==========================================================
 `timescale 1ns / 1ps
 
 module tb_dmem;
-
     reg         clk;
     reg         mem_we;
+    reg  [2:0]  mem_op;
     reg  [31:0] addr;
     reg  [31:0] wdata;
     wire [31:0] rdata;
+    integer     errors;
 
-    integer err_cnt;
-
-    dmem u_dmem (
-        .clk   (clk),
-        .mem_we(mem_we),
-        .addr  (addr),
-        .wdata (wdata),
-        .rdata (rdata)
+    dmem u_dut (
+        .clk    (clk),
+        .mem_we (mem_we),
+        .mem_op (mem_op),
+        .addr   (addr),
+        .wdata  (wdata),
+        .rdata  (rdata)
     );
 
     initial clk = 1'b0;
     always #5 clk = ~clk;
 
-    task check;
-        input [127:0] name;
-        input [31:0]  got;
+    task check_rd;
+        input [2:0]   op;
+        input [31:0]  a;
         input [31:0]  exp;
+        input [127:0] tag;
         begin
-            if (got !== exp) begin
-                $display("FAIL: %0s  got=0x%08X  exp=0x%08X", name, got, exp);
-                err_cnt = err_cnt + 1;
-            end else begin
-                $display("PASS: %0s  = 0x%08X", name, got);
+            mem_we = 1'b0; mem_op = op; addr = a; #1;
+            if (rdata !== exp) begin
+                $display("FAIL [%0s]: rdata=0x%08h exp=0x%08h", tag, rdata, exp);
+                errors = errors + 1;
             end
         end
     endtask
 
     initial begin
-        err_cnt = 0;
-        mem_we  = 1'b0;
-        addr    = 32'h0000_0008;
-        wdata   = 32'hDEAD_BEEF;
+        errors = 0;
+        mem_we = 1'b0; mem_op = 3'b010; addr = 32'd0; wdata = 32'd0;
+        #2;
+        check_rd(3'b010, 32'h0000_0000, 32'h0000_0000, "init_zero");
 
-        #1;
-        check("初始值", rdata, 32'h0000_0000);
+        // sw 0x11223344 -> addr 0
+        mem_we = 1'b1; mem_op = 3'b010; addr = 32'h0000_0000; wdata = 32'h1122_3344;
+        @(posedge clk); #1;
+        check_rd(3'b010, 32'h0000_0000, 32'h1122_3344, "lw_word");
 
-        // mem_we=0：即使有时钟沿也不许写
-        @(posedge clk);
-        #1;
-        check("mem_we=0 不写", rdata, 32'h0000_0000);
+        // sb 0xAA -> byte 1 (addr 1), 其余字节不动 -> 0x1122AA44
+        mem_we = 1'b1; mem_op = 3'b000; addr = 32'h0000_0001; wdata = 32'h0000_00AA;
+        @(posedge clk); #1;
+        check_rd(3'b010, 32'h0000_0000, 32'h1122_AA44, "sb_byte1_word");
+        check_rd(3'b000, 32'h0000_0001, 32'hFFFF_FFAA, "lb_sign_ext");
+        check_rd(3'b100, 32'h0000_0001, 32'h0000_00AA, "lbu_zero_ext");
 
-        // 正常写：上升沿写入，之后组合读立刻可见
-        mem_we = 1'b1;
-        @(posedge clk);
-        #1;
-        check("写入后 rdata", rdata, 32'hDEAD_BEEF);
+        // sh 0x8001 -> upper halfword (addr 2) -> 0x8001AA44
+        mem_we = 1'b1; mem_op = 3'b001; addr = 32'h0000_0002; wdata = 32'h0000_8001;
+        @(posedge clk); #1;
+        check_rd(3'b010, 32'h0000_0000, 32'h8001_AA44, "sh_hi_word");
+        check_rd(3'b001, 32'h0000_0002, 32'hFFFF_8001, "lh_sign_ext");
+        check_rd(3'b101, 32'h0000_0002, 32'h0000_8001, "lhu_zero_ext");
+        check_rd(3'b001, 32'h0000_0000, 32'hFFFF_AA44, "lh_lo_neg");
+        check_rd(3'b101, 32'h0000_0000, 32'h0000_AA44, "lhu_lo_pos");
 
-        mem_we = 1'b0;
-        wdata  = 32'h1111_1111;
-        @(posedge clk);
-        #1;
-        check("撤掉 mem_we 后保持", rdata, 32'hDEAD_BEEF);
+        // mem_we=0 不应写入
+        mem_we = 1'b0; mem_op = 3'b010; addr = 32'h0000_0000; wdata = 32'hDEAD_BEEF;
+        @(posedge clk); #1;
+        check_rd(3'b010, 32'h0000_0000, 32'h8001_AA44, "we0_protect");
 
-        // 字节地址 0x0B 与 0x08 是同一个字
-        addr = 32'h0000_000B;
-        #1;
-        check("addr 0x0B 同字", rdata, 32'hDEAD_BEEF);
-
-        // 写另一个字，互不影响
-        addr   = 32'h0000_000C;
-        wdata  = 32'h0000_0055;
-        mem_we = 1'b1;
-        @(posedge clk);
-        #1;
-        mem_we = 1'b0;
-        check("addr 0x0C 写入", rdata, 32'h0000_0055);
-
-        addr = 32'h0000_0008;
-        #1;
-        check("addr 0x08 未被覆盖", rdata, 32'hDEAD_BEEF);
-
-        if (err_cnt == 0)
+        if (errors == 0)
             $display("=== tb_dmem PASS: 0 error ===");
         else
-            $display("=== tb_dmem FAIL: %0d error ===", err_cnt);
-
+            $display("=== tb_dmem FAIL: %0d error ===", errors);
         $finish;
     end
-
 endmodule
