@@ -1,61 +1,35 @@
 //==========================================================
 // 文件名  : imm_gen.v
 // 模块名  : imm_gen
-// 功能    : I / S / B / J 四种格式的立即数生成，统一符号扩展到 32 位
-// 作者    : 员工四（独立全流程）
-// 日期    : 2026-12-01
-// 接口版本: v1.0（docs/interface.md §2.4）
-// 说明    : 位切片表达式逐字取自 docs/research_notes.md 表 2，已用表 2.2
-//           的 15 条机器码回代验证。B / J 型位序是打乱的，末尾必须补 1'b0。
-//
-//----------------------------------------------------------
-// 四种格式的立即数在指令里被切成了什么样
-//
-//   I 型（addi / lw）：imm[11:0] 本来就连续，直接取 [31:20]
-//       31            20 19   15 14 12 11    7 6      0
-//       [   imm[11:0]   ][ rs1 ][funct3][  rd  ][opcode]
-//
-//   S 型（sw）：imm 被劈成两段，高 7 位在 [31:25]，低 5 位在 [11:7]
-//       31      25 24   20 19   15 14 12 11    7 6      0
-//       [imm11:5 ][ rs2  ][ rs1 ][funct3][imm4:0 ][opcode]
-//
-//   B 型（beq / bne）：最碎，而且 imm[0] 恒为 0（指令按 2 字节对齐）
-//       31 30      25 24   20 19   15 14 12 11  8 7 6      0
-//       [12][10:5  ][ rs2  ][ rs1 ][funct3][4:1][11][opcode]
-//        拼回去：{instr[31], instr[7], instr[30:25], instr[11:8], 1'b0}
-//
-//   J 型（jal）：同样打乱，imm[0] 恒为 0
-//       31 30      21 20 19      12 11    7 6      0
-//       [20][10:1  ][11][19:12  ][  rd  ][opcode]
-//        拼回去：{instr[31], instr[19:12], instr[20], instr[30:21], 1'b0}
-//
-// 为什么每条都要补 1'b0：
-//   分支/跳转目标永远是 2 字节对齐，最低位恒 0，编码时干脆不存，解码时补回来。
-//   漏掉这个 0，跳转目标会整体偏 1 字节，pc 直接跑飞。
-//
-// 为什么统一符号扩展（复制 instr[31] 填高位）：
-//   立即数是有符号的。addi x5,x0,-1 必须得到 0xFFFFFFFF 而不是 0x00000FFF。
+// 功能    : I / S / B / J / U 五种格式的立即数生成
+// 日期    : 2026-12-15
+// 接口版本: v2.0（docs/interface.md §2.4）
 //==========================================================
 `timescale 1ns / 1ps
 
 module imm_gen (
     input  wire [31:0] instr,
-    input  wire [1:0]  imm_sel,
+    input  wire [2:0]  imm_sel,
     output reg  [31:0] imm
 );
 
+    localparam [2:0] IMM_I = 3'b000;
+    localparam [2:0] IMM_S = 3'b001;
+    localparam [2:0] IMM_B = 3'b010;
+    localparam [2:0] IMM_J = 3'b011;
+    localparam [2:0] IMM_U = 3'b100;
+
+    wire sign = instr[31];
+
     always @(*) begin
         case (imm_sel)
-            // I 型：addi / lw
-            2'b00: imm = {{20{instr[31]}}, instr[31:20]};
-            // S 型：sw
-            2'b01: imm = {{20{instr[31]}}, instr[31:25], instr[11:7]};
-            // B 型：beq / bne
-            2'b10: imm = {{19{instr[31]}}, instr[31], instr[7],
+            IMM_I: imm = {{20{sign}}, instr[31:20]};
+            IMM_S: imm = {{20{sign}}, instr[31:25], instr[11:7]};
+            IMM_B: imm = {{19{sign}}, instr[31], instr[7],
                           instr[30:25], instr[11:8], 1'b0};
-            // J 型：jal
-            2'b11: imm = {{11{instr[31]}}, instr[31], instr[19:12],
+            IMM_J: imm = {{11{sign}}, instr[31], instr[19:12],
                           instr[20], instr[30:21], 1'b0};
+            IMM_U: imm = {instr[31:12], 12'd0};
             default: imm = 32'd0;
         endcase
     end
