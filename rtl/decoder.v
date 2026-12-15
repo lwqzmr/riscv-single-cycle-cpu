@@ -1,43 +1,9 @@
 //==========================================================
 // 文件名  : decoder.v
 // 模块名  : decoder
-// 功能    : 10 条指令的主译码器，直接输出 8 个控制信号
-// 作者    : 员工四（独立全流程）
-// 日期    : 2026-12-01
-// 接口版本: v1.0（docs/interface.md §2.3）
-// 说明    : 真值表在 docs/research_notes.md 表 3。默认先给安全值
-//           （不写寄存器、不写内存、不跳），再按 opcode 覆盖，
-//           非法指令自然落回安全值，不会推断锁存器。
-//           beq/bne/jal 的 alu_op=000、alu_b_sel=1 是硬要求，不是「不关心」。
-//
-//----------------------------------------------------------
-// 控制信号真值表（本设计的「一句话规格」，答辩可直接照着讲）
-//
-//   指令   opcode    reg_we mem_we wb_sel imm_sel alu_op alu_b_sel branch_op jump
-//   add    0110011     1      0      00     00     000      0        00       0
-//   sub    0110011     1      0      00     00     001      0        00       0
-//   and    0110011     1      0      00     00     010      0        00       0
-//   or     0110011     1      0      00     00     011      0        00       0
-//   addi   0010011     1      0      00     00     000      1        00       0
-//   lw     0000011     1      0      01     00     000      1        00       0
-//   sw     0100011     0      1      00     01     000      1        00       0
-//   beq    1100011     0      0      --     10     000      1        01       0
-//   bne    1100011     0      0      --     10     000      1        10       0
-//   jal    1101111     1      0      10     11     000      1        00       1
-//
-// 三条读法（对应 docs/interface.md §3.1~§3.4）：
-//   reg_we    ：这条指令要不要写寄存器堆（sw / beq / bne 不写）
-//   mem_we    ：要不要写数据存储器（十条里只有 sw 是 1）
-//   wb_sel    ：00 取 ALU 结果 / 01 取内存读出 / 10 取 PC+4（只有 jal 用 10）
-//   imm_sel   ：00 I 型 / 01 S 型 / 10 B 型 / 11 J 型
-//   alu_op    ：000 加 / 001 减 / 010 与 / 011 或
-//   alu_b_sel ：0 取 rs2 / 1 取立即数
-//   branch_op ：00 不分支 / 01 beq / 10 bne
-//   jump      ：1 表示无条件跳（只有 jal）
-//
-// 注意 wb_sel 里的「10」是十条指令里唯一必须存在的编码：
-// jal 要写回 PC+4，而 ALU 那一路算出来的是跳转目标，两个数不在一根线上，
-// 只能用 wb_sel 去选。所以 wb_sel 至少 2 位——这是架构决定的硬约束。
+// 功能    : 完整 RV32I（40 条基础整数指令）主译码器
+// 日期    : 2026-12-15
+// 接口版本: v2.0（docs/interface.md §2.3）
 //==========================================================
 `timescale 1ns / 1ps
 
@@ -46,122 +12,229 @@ module decoder (
     output reg         reg_we,
     output reg         mem_we,
     output reg  [1:0]  wb_sel,
-    output reg  [1:0]  imm_sel,
-    output reg  [2:0]  alu_op,
+    output reg  [2:0]  imm_sel,
+    output reg  [3:0]  alu_op,
+    output reg  [1:0]  alu_a_sel,
     output reg         alu_b_sel,
-    output reg  [1:0]  branch_op,
-    output reg         jump
+    output reg  [2:0]  branch_op,
+    output reg  [1:0]  jump,
+    output reg  [2:0]  mem_op,
+    output reg         halt
 );
 
-    // 字段别名，只为本文件可读，不改变端口
+    localparam [1:0] WB_ALU   = 2'b00;
+    localparam [1:0] WB_MEM   = 2'b01;
+    localparam [1:0] WB_PC4   = 2'b10;
+
+    localparam [2:0] IMM_I    = 3'b000;
+    localparam [2:0] IMM_S    = 3'b001;
+    localparam [2:0] IMM_B    = 3'b010;
+    localparam [2:0] IMM_J    = 3'b011;
+    localparam [2:0] IMM_U    = 3'b100;
+
+    localparam [3:0] ALU_ADD  = 4'b0000;
+    localparam [3:0] ALU_SUB  = 4'b0001;
+    localparam [3:0] ALU_AND  = 4'b0010;
+    localparam [3:0] ALU_OR   = 4'b0011;
+    localparam [3:0] ALU_XOR  = 4'b0100;
+    localparam [3:0] ALU_SLL  = 4'b0101;
+    localparam [3:0] ALU_SRL  = 4'b0110;
+    localparam [3:0] ALU_SRA  = 4'b0111;
+    localparam [3:0] ALU_SLT  = 4'b1000;
+    localparam [3:0] ALU_SLTU = 4'b1001;
+
+    localparam [1:0] A_RS1    = 2'b00;
+    localparam [1:0] A_PC     = 2'b01;
+    localparam [1:0] A_ZERO   = 2'b10;
+
+    localparam [2:0] BR_NONE  = 3'b000;
+    localparam [2:0] BR_BEQ   = 3'b001;
+    localparam [2:0] BR_BNE   = 3'b010;
+    localparam [2:0] BR_BLT   = 3'b011;
+    localparam [2:0] BR_BGE   = 3'b100;
+    localparam [2:0] BR_BLTU  = 3'b101;
+    localparam [2:0] BR_BGEU  = 3'b110;
+
+    localparam [1:0] JMP_NONE = 2'b00;
+    localparam [1:0] JMP_JAL  = 2'b01;
+    localparam [1:0] JMP_JALR = 2'b10;
+
     wire [6:0] opcode = instr[6:0];
     wire [2:0] funct3 = instr[14:12];
     wire [6:0] funct7 = instr[31:25];
 
     always @(*) begin
-        // ---------------- 默认：安全值 ----------------
+        // 默认安全值
         reg_we    = 1'b0;
         mem_we    = 1'b0;
-        wb_sel    = 2'b00;
-        imm_sel   = 2'b00;
-        alu_op    = 3'b000;
+        wb_sel    = WB_ALU;
+        imm_sel   = IMM_I;
+        alu_op    = ALU_ADD;
+        alu_a_sel = A_RS1;
         alu_b_sel = 1'b0;
-        branch_op = 2'b00;
-        jump      = 1'b0;
+        branch_op = BR_NONE;
+        jump      = JMP_NONE;
+        mem_op    = 3'b010;   // 默认整字，方便波形观测
+        halt      = 1'b0;
 
         case (opcode)
-            // ---------------- I 型：addi ----------------
+            // ---------------- I 型运算（9 条） ----------------
             7'b0010011: begin
-                if (funct3 == 3'b000) begin
-                    reg_we    = 1'b1;
-                    wb_sel    = 2'b00;
-                    imm_sel   = 2'b00;
-                    alu_op    = 3'b000;
-                    alu_b_sel = 1'b1;
-                end
-            end
-
-            // ---------------- R 型：add / sub / and / or ----------------
-            7'b0110011: begin
-                reg_we    = 1'b1;
-                wb_sel    = 2'b00;
-                imm_sel   = 2'b00;      // 安全值，B 口不选立即数
-                alu_b_sel = 1'b0;
+                imm_sel   = IMM_I;
+                alu_a_sel = A_RS1;
+                alu_b_sel = 1'b1;
+                wb_sel    = WB_ALU;
                 case (funct3)
-                    3'b000: begin
-                        if (funct7 == 7'b0100000) begin
-                            alu_op = 3'b001;    // sub
-                        end else if (funct7 == 7'b0000000) begin
-                            alu_op = 3'b000;    // add
-                        end else begin
-                            reg_we = 1'b0;      // 非法 funct7
-                            alu_op = 3'b000;
+                    3'b000: begin reg_we = 1'b1; alu_op = ALU_ADD;  end // addi
+                    3'b010: begin reg_we = 1'b1; alu_op = ALU_SLT;  end // slti
+                    3'b011: begin reg_we = 1'b1; alu_op = ALU_SLTU; end // sltiu
+                    3'b100: begin reg_we = 1'b1; alu_op = ALU_XOR;  end // xori
+                    3'b110: begin reg_we = 1'b1; alu_op = ALU_OR;   end // ori
+                    3'b111: begin reg_we = 1'b1; alu_op = ALU_AND;  end // andi
+                    3'b001: begin
+                        if (funct7 == 7'b0000000) begin
+                            reg_we = 1'b1; alu_op = ALU_SLL;            // slli
                         end
                     end
-                    3'b111: alu_op = 3'b010;    // and
-                    3'b110: alu_op = 3'b011;    // or
-                    default: begin
-                        reg_we = 1'b0;
-                        alu_op = 3'b000;
+                    3'b101: begin
+                        if (funct7 == 7'b0000000) begin
+                            reg_we = 1'b1; alu_op = ALU_SRL;            // srli
+                        end else if (funct7 == 7'b0100000) begin
+                            reg_we = 1'b1; alu_op = ALU_SRA;            // srai
+                        end
                     end
+                    default: reg_we = 1'b0;
                 endcase
             end
 
-            // ---------------- I 型：lw ----------------
+            // ---------------- R 型运算（10 条） ----------------
+            7'b0110011: begin
+                imm_sel   = IMM_I;
+                alu_a_sel = A_RS1;
+                alu_b_sel = 1'b0;
+                wb_sel    = WB_ALU;
+                case (funct3)
+                    3'b000: begin
+                        if (funct7 == 7'b0000000) begin
+                            reg_we = 1'b1; alu_op = ALU_ADD;            // add
+                        end else if (funct7 == 7'b0100000) begin
+                            reg_we = 1'b1; alu_op = ALU_SUB;            // sub
+                        end
+                    end
+                    3'b001: if (funct7 == 7'b0000000) begin reg_we = 1'b1; alu_op = ALU_SLL;  end // sll
+                    3'b010: if (funct7 == 7'b0000000) begin reg_we = 1'b1; alu_op = ALU_SLT;  end // slt
+                    3'b011: if (funct7 == 7'b0000000) begin reg_we = 1'b1; alu_op = ALU_SLTU; end // sltu
+                    3'b100: if (funct7 == 7'b0000000) begin reg_we = 1'b1; alu_op = ALU_XOR;  end // xor
+                    3'b101: begin
+                        if (funct7 == 7'b0000000) begin
+                            reg_we = 1'b1; alu_op = ALU_SRL;            // srl
+                        end else if (funct7 == 7'b0100000) begin
+                            reg_we = 1'b1; alu_op = ALU_SRA;            // sra
+                        end
+                    end
+                    3'b110: if (funct7 == 7'b0000000) begin reg_we = 1'b1; alu_op = ALU_OR;   end // or
+                    3'b111: if (funct7 == 7'b0000000) begin reg_we = 1'b1; alu_op = ALU_AND;  end // and
+                    default: reg_we = 1'b0;
+                endcase
+            end
+
+            // ---------------- U 型：lui / auipc（2 条） ----------------
+            7'b0110111: begin                                           // lui
+                reg_we    = 1'b1;
+                wb_sel    = WB_ALU;
+                imm_sel   = IMM_U;
+                alu_op    = ALU_ADD;
+                alu_a_sel = A_ZERO;
+                alu_b_sel = 1'b1;
+            end
+            7'b0010111: begin                                           // auipc
+                reg_we    = 1'b1;
+                wb_sel    = WB_ALU;
+                imm_sel   = IMM_U;
+                alu_op    = ALU_ADD;
+                alu_a_sel = A_PC;
+                alu_b_sel = 1'b1;
+            end
+
+            // ---------------- Load（5 条：lb/lh/lw/lbu/lhu） ----------------
             7'b0000011: begin
-                if (funct3 == 3'b010) begin
+                if (funct3 == 3'b000 || funct3 == 3'b001 || funct3 == 3'b010 ||
+                    funct3 == 3'b100 || funct3 == 3'b101) begin
                     reg_we    = 1'b1;
-                    wb_sel    = 2'b01;
-                    imm_sel   = 2'b00;
-                    alu_op    = 3'b000;
+                    wb_sel    = WB_MEM;
+                    imm_sel   = IMM_I;
+                    alu_op    = ALU_ADD;
+                    alu_a_sel = A_RS1;
                     alu_b_sel = 1'b1;
+                    mem_op    = funct3;
                 end
             end
 
-            // ---------------- S 型：sw ----------------
+            // ---------------- Store（3 条：sb/sh/sw） ----------------
             7'b0100011: begin
-                if (funct3 == 3'b010) begin
+                if (funct3 == 3'b000 || funct3 == 3'b001 || funct3 == 3'b010) begin
                     mem_we    = 1'b1;
-                    wb_sel    = 2'b00;      // 安全值，reg_we=0 写不进去
-                    imm_sel   = 2'b01;
-                    alu_op    = 3'b000;
+                    imm_sel   = IMM_S;
+                    alu_op    = ALU_ADD;
+                    alu_a_sel = A_RS1;
                     alu_b_sel = 1'b1;
+                    mem_op    = funct3;
                 end
             end
 
-            // ---------------- B 型：beq / bne ----------------
+            // ---------------- Branch（6 条） ----------------
             7'b1100011: begin
-                imm_sel   = 2'b10;
-                alu_op    = 3'b000;         // 目标地址 = pc + imm
+                imm_sel   = IMM_B;
+                alu_op    = ALU_ADD;
+                alu_a_sel = A_PC;
                 alu_b_sel = 1'b1;
                 case (funct3)
-                    3'b000: branch_op = 2'b01;  // beq
-                    3'b001: branch_op = 2'b10;  // bne
-                    default: branch_op = 2'b00; // 非法分支按不跳
+                    3'b000: branch_op = BR_BEQ;
+                    3'b001: branch_op = BR_BNE;
+                    3'b100: branch_op = BR_BLT;
+                    3'b101: branch_op = BR_BGE;
+                    3'b110: branch_op = BR_BLTU;
+                    3'b111: branch_op = BR_BGEU;
+                    default: branch_op = BR_NONE;
                 endcase
             end
 
-            // ---------------- J 型：jal ----------------
-            7'b1101111: begin
+            // ---------------- Jump（2 条：jal / jalr） ----------------
+            7'b1101111: begin                                           // jal
                 reg_we    = 1'b1;
-                wb_sel    = 2'b10;          // 写回 PC+4
-                imm_sel   = 2'b11;
-                alu_op    = 3'b000;         // 目标地址 = pc + imm
+                wb_sel    = WB_PC4;
+                imm_sel   = IMM_J;
+                alu_op    = ALU_ADD;
+                alu_a_sel = A_PC;
                 alu_b_sel = 1'b1;
-                jump      = 1'b1;
+                jump      = JMP_JAL;
+            end
+            7'b1100111: begin                                           // jalr
+                if (funct3 == 3'b000) begin
+                    reg_we    = 1'b1;
+                    wb_sel    = WB_PC4;
+                    imm_sel   = IMM_I;
+                    alu_op    = ALU_ADD;
+                    alu_a_sel = A_RS1;
+                    alu_b_sel = 1'b1;
+                    jump      = JMP_JALR;
+                end
             end
 
-            // ---------------- 其他：保持安全值 ----------------
-            default: begin
-                reg_we    = 1'b0;
-                mem_we    = 1'b0;
-                wb_sel    = 2'b00;
-                imm_sel   = 2'b00;
-                alu_op    = 3'b000;
-                alu_b_sel = 1'b0;
-                branch_op = 2'b00;
-                jump      = 1'b0;
+            // ---------------- Fence（1 条，单周期作 nop） ----------------
+            7'b0001111: begin
+                // 安全默认即 nop
             end
+
+            // ---------------- System（2 条：ecall / ebreak 停机） ----------------
+            7'b1110011: begin
+                if (funct3 == 3'b000 && instr[19:15] == 5'd0 && instr[11:7] == 5'd0 &&
+                    (instr[31:20] == 12'h000 || instr[31:20] == 12'h001)) begin
+                    halt = 1'b1;
+                end
+            end
+
+            default: ;
         endcase
     end
 

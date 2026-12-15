@@ -1,22 +1,12 @@
-//==========================================================
-// 文件名  : tb_alu.v
-// 模块名  : tb_alu
-// 功能    : alu 单元测试：加 / 减 / 与 / 或 / 非法码回 0
-// 作者    : 员工四（独立全流程）
-// 日期    : 2026-12-01
-//==========================================================
 `timescale 1ns / 1ps
 
 module tb_alu;
-
-    reg  [31:0] a;
-    reg  [31:0] b;
-    reg  [2:0]  alu_op;
+    reg  [31:0] a, b;
+    reg  [3:0]  alu_op;
     wire [31:0] y;
+    integer     errors;
 
-    integer err_cnt;
-
-    alu u_alu (
+    alu u_dut (
         .a      (a),
         .b      (b),
         .alu_op (alu_op),
@@ -24,48 +14,41 @@ module tb_alu;
     );
 
     task check;
-        input [127:0] name;
-        input [31:0]  got;
-        input [31:0]  exp;
+        input [3:0]   op;
+        input [31:0]  ia, ib, exp;
+        input [127:0] tag;
         begin
-            if (got !== exp) begin
-                $display("FAIL: %0s  got=0x%08X  exp=0x%08X", name, got, exp);
-                err_cnt = err_cnt + 1;
-            end else begin
-                $display("PASS: %0s  = 0x%08X", name, got);
+            alu_op = op; a = ia; b = ib; #1;
+            if (y !== exp) begin
+                $display("FAIL [%0s]: y=0x%08h exp=0x%08h", tag, y, exp);
+                errors = errors + 1;
             end
         end
     endtask
 
     initial begin
-        err_cnt = 0;
+        errors = 0;
+        check(4'b0000, 32'h0000_0005, 32'h0000_0003, 32'h0000_0008, "ADD");
+        check(4'b0000, 32'hFFFF_FFFF, 32'h0000_0001, 32'h0000_0000, "ADD_wrap");
+        check(4'b0001, 32'h0000_0003, 32'h0000_0005, 32'hFFFF_FFFE, "SUB_neg");
+        check(4'b0010, 32'hF0F0_0F0F, 32'h0FF0_FF00, 32'h00F0_0F00, "AND");
+        check(4'b0011, 32'hF0F0_0F0F, 32'h0FF0_FF00, 32'hFFF0_FF0F, "OR");
+        check(4'b0100, 32'hAAAA_5555, 32'hFFFF_0000, 32'h5555_5555, "XOR");
+        check(4'b0101, 32'h0000_0001, 32'h0000_0004, 32'h0000_0010, "SLL_4");
+        check(4'b0101, 32'h0000_0001, 32'h0000_0024, 32'h0000_0010, "SLL_mask5");
+        check(4'b0110, 32'h8000_0000, 32'h0000_0004, 32'h0800_0000, "SRL_neg");
+        check(4'b0111, 32'h8000_0000, 32'h0000_0004, 32'hF800_0000, "SRA_neg");
+        check(4'b0111, 32'h4000_0000, 32'h0000_0004, 32'h0400_0000, "SRA_pos");
+        check(4'b1000, 32'hFFFF_FFFF, 32'h0000_0001, 32'h0000_0001, "SLT_neg_lt_pos");
+        check(4'b1000, 32'h0000_0001, 32'hFFFF_FFFF, 32'h0000_0000, "SLT_pos_gt_neg");
+        check(4'b1001, 32'hFFFF_FFFF, 32'h0000_0001, 32'h0000_0000, "SLTU_max_gt_1");
+        check(4'b1001, 32'h0000_0001, 32'hFFFF_FFFF, 32'h0000_0001, "SLTU_1_lt_max");
+        check(4'b1111, 32'h1234_5678, 32'h8765_4321, 32'h0000_0000, "illegal_op");
 
-        a = 32'd5; b = 32'd3;
-        alu_op = 3'b000; #1; check("5 + 3", y, 32'd8);
-        alu_op = 3'b001; #1; check("5 - 3", y, 32'd2);
-        alu_op = 3'b010; #1; check("5 & 3", y, 32'd1);
-        alu_op = 3'b011; #1; check("5 | 3", y, 32'd7);
-
-        // 进位 / 借位 / 负数
-        a = 32'hFFFF_FFFF; b = 32'h0000_0001;
-        alu_op = 3'b000; #1; check("0xFFFFFFFF + 1", y, 32'h0000_0000);
-
-        a = 32'd1; b = 32'd2;
-        alu_op = 3'b001; #1; check("1 - 2（-1）", y, 32'hFFFF_FFFF);
-
-        a = 32'd3; b = 32'd15;
-        alu_op = 3'b010; #1; check("3 & 15", y, 32'd3);
-        alu_op = 3'b011; #1; check("3 | 15", y, 32'd15);
-
-        // 非法运算码必须给 0，不能保留上一个结果（否则综合出锁存器）
-        alu_op = 3'b111; #1; check("非法 alu_op=111", y, 32'h0000_0000);
-
-        if (err_cnt == 0)
+        if (errors == 0)
             $display("=== tb_alu PASS: 0 error ===");
         else
-            $display("=== tb_alu FAIL: %0d error ===", err_cnt);
-
+            $display("=== tb_alu FAIL: %0d error ===", errors);
         $finish;
     end
-
 endmodule
