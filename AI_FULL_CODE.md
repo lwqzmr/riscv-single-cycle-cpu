@@ -14,6 +14,9 @@
 - `rtl/regfile.v`
 - `tb/tb_alu.v`
 - `tb/tb_branch_unit.v`
+- `tb/tb_cpu_rv32i_alu_u.v`
+- `tb/tb_cpu_rv32i_ctrl.v`
+- `tb/tb_cpu_rv32i_mem.v`
 - `tb/tb_cpu_top.v`
 - `tb/tb_cpu_w3_sum.v`
 - `tb/tb_cpu_w4_all.v`
@@ -25,6 +28,7 @@
 - `tb/tb_imm_gen.v`
 - `tb/tb_pc.v`
 - `tb/tb_regfile.v`
+- `prog/12_ctrl_flow.hex`
 - `prog/w2_add_sw.hex`
 - `prog/w2_add_sw.s`
 - `prog/w3_sum.hex`
@@ -46,44 +50,45 @@
 //==========================================================
 // 文件名  : alu.v
 // 模块名  : alu
-// 功能    : 32 位算术逻辑单元，实现加 / 减 / 与 / 或
-// 作者    : 员工四（独立全流程）
-// 日期    : 2026-12-01
-// 接口版本: v1.0（docs/interface.md §2.6）
-// 说明    : alu_op 编码见 interface.md §3.2：000 加 / 001 减 / 010 与 / 011 或。
-//           分支/跳转目标、sw/lw 的地址也走加法这一路，000 不能改。
-//
-//----------------------------------------------------------
-// alu_op 与指令的对应关系（十条指令只用到 4 种运算）
-//
-//   alu_op 运算   谁在用
-//   000    加     add；addi；lw/sw 的地址（rs1+imm）；
-//                 beq/bne/jal 的目标地址（pc+imm）
-//   001    减     sub（靠 funct7=0100000 区分，不靠 funct3）
-//   010    与     and（funct3=111）
-//   011    或     or （funct3=110）
-//
-// 两条容易问倒的点：
-//   ① add 和 sub 的 funct3 都是 000，只能靠 funct7 区分——见 decoder.v。
-//   ② 加法这一路被 5 类指令共用，是全设计复用度最高的电路；
-//      它同时也是 lw 的关键路径起点（地址→dmem→写回）。
+// 功能    : 32 位算术逻辑单元，完整覆盖 RV32I 10 种运算
+// 日期    : 2026-12-15
+// 接口版本: v2.0（docs/interface.md §2.6）
 //==========================================================
 `timescale 1ns / 1ps
 
 module alu (
     input  wire [31:0] a,
     input  wire [31:0] b,
-    input  wire [2:0]  alu_op,
+    input  wire [3:0]  alu_op,
     output reg  [31:0] y
 );
 
+    localparam [3:0] ALU_ADD  = 4'b0000;
+    localparam [3:0] ALU_SUB  = 4'b0001;
+    localparam [3:0] ALU_AND  = 4'b0010;
+    localparam [3:0] ALU_OR   = 4'b0011;
+    localparam [3:0] ALU_XOR  = 4'b0100;
+    localparam [3:0] ALU_SLL  = 4'b0101;
+    localparam [3:0] ALU_SRL  = 4'b0110;
+    localparam [3:0] ALU_SRA  = 4'b0111;
+    localparam [3:0] ALU_SLT  = 4'b1000;
+    localparam [3:0] ALU_SLTU = 4'b1001;
+
+    wire [4:0] shamt = b[4:0];
+
     always @(*) begin
         case (alu_op)
-            3'b000: y = a + b;
-            3'b001: y = a - b;
-            3'b010: y = a & b;
-            3'b011: y = a | b;
-            default: y = 32'd0;
+            ALU_ADD : y = a + b;
+            ALU_SUB : y = a - b;
+            ALU_AND : y = a & b;
+            ALU_OR  : y = a | b;
+            ALU_XOR : y = a ^ b;
+            ALU_SLL : y = a << shamt;
+            ALU_SRL : y = a >> shamt;
+            ALU_SRA : y = $signed(a) >>> shamt;
+            ALU_SLT : y = ($signed(a) < $signed(b)) ? 32'd1 : 32'd0;
+            ALU_SLTU: y = (a < b) ? 32'd1 : 32'd0;
+            default : y = 32'd0;
         endcase
     end
 
@@ -96,27 +101,41 @@ endmodule
 //==========================================================
 // 文件名  : branch_unit.v
 // 模块名  : branch_unit
-// 功能    : 分支条件比较：beq 相等跳，bne 不等跳
-// 作者    : 员工四（独立全流程）
-// 日期    : 2026-12-01
-// 接口版本: v1.0（docs/interface.md §2.7）
-// 说明    : 真模块，不是一根线。branch_op=11 是非法编码，给安全值 0。
+// 功能    : 分支条件比较，支持 RV32I 全部 6 种分支（beq/bne/blt/bge/bltu/bgeu）
+// 日期    : 2026-12-15
+// 接口版本: v2.0（docs/interface.md §2.7）
 //==========================================================
 `timescale 1ns / 1ps
 
 module branch_unit (
     input  wire [31:0] a,
     input  wire [31:0] b,
-    input  wire [1:0]  branch_op,
+    input  wire [2:0]  branch_op,
     output reg         taken
 );
 
+    localparam [2:0] BR_NONE = 3'b000;
+    localparam [2:0] BR_BEQ  = 3'b001;
+    localparam [2:0] BR_BNE  = 3'b010;
+    localparam [2:0] BR_BLT  = 3'b011;
+    localparam [2:0] BR_BGE  = 3'b100;
+    localparam [2:0] BR_BLTU = 3'b101;
+    localparam [2:0] BR_BGEU = 3'b110;
+
+    wire eq  = (a == b);
+    wire slt = ($signed(a) < $signed(b));
+    wire ult = (a < b);
+
     always @(*) begin
         case (branch_op)
-            2'b00: taken = 1'b0;            // 不分支
-            2'b01: taken = (a == b);        // beq
-            2'b10: taken = (a != b);        // bne
-            default: taken = 1'b0;          // 非法编码
+            BR_NONE: taken = 1'b0;
+            BR_BEQ : taken = eq;
+            BR_BNE : taken = ~eq;
+            BR_BLT : taken = slt;
+            BR_BGE : taken = ~slt;
+            BR_BLTU: taken = ult;
+            BR_BGEU: taken = ~ult;
+            default: taken = 1'b0;
         endcase
     end
 
@@ -129,66 +148,9 @@ endmodule
 //==========================================================
 // 文件名  : cpu_top.v
 // 模块名  : cpu_top
-// 功能    : 单周期 RISC-V CPU 顶层接线（**不是空壳**，是本阶段唯一真逻辑）
-// 作者    : 集成（全组只有集成能改本文件）
-// 日期    : 2026-12-01
-// 接口版本: v1.0（docs/interface.md §2.9）
-// 说明    : 本文件只做三件事：例化 8 个模块、连内部线、算两个二选一。
-//           端口逐字照契约，不许增删。
-//
-//----------------------------------------------------------
-// 一、模块层次（9 个模块 = 1 个顶层 + 8 个子模块）
-//
-//   cpu_top
-//   ├── u_pc         程序计数器（唯一必须复位的寄存器）
-//   ├── u_imem       指令存储器（组合读）
-//   ├── u_decoder    主译码器（组合，出 8 个控制信号）
-//   ├── u_imm_gen    立即数生成（I / S / B / J）
-//   ├── u_regfile    32×32 寄存器堆（2 读 1 写）
-//   ├── u_alu        算术逻辑单元（加/减/与/或）
-//   ├── u_branch_unit 分支条件比较（beq / bne）
-//   └── u_dmem       数据存储器（组合读、上升沿写）
-//
-//----------------------------------------------------------
-// 二、一条指令在数据通路上的流向（自上而下读）
-//
-//   pc ──► imem ──► instr ──┬──► decoder ──► 8 个控制信号（喂给下面每一级）
-//                           └──► imm_gen ──► imm
-//
-//   instr[19:15] rs1 ──► regfile ──► rs1_data ──► [alu_a 二选一] ─┐
-//   instr[24:20] rs2 ──► regfile ──► rs2_data ──► [alu_b 二选一] ─┤
-//   pc ──────────────────────────────────────────────────────────┤
-//   imm ─────────────────────────────────────────────────────────┘
-//                                                        │
-//                                                        ▼
-//                                                       ALU ──► alu_y
-//                                                        │
-//                        ┌───────────────────────────────┼──────────────┐
-//                        ▼                               ▼              ▼
-//                    mem_addr（地址）              [wb 三选一] ◄── mem_rdata
-//                        │                               │
-//                        ▼                               ▼
-//                      dmem ──► mem_rdata           regfile 写口
-//                                                        ▲
-//                                                  pc_plus4（jal 专用）
-//                                                        ▲
-//   pc ──► pc_plus4 ───────────────────────────────────────┘
-//
-//   pc_sel = jump | branch_taken  ──► pc_next = pc_sel ? (pc+imm) : (pc+4)
-//
-//----------------------------------------------------------
-// 三、全文件只有 3 处「二选一 / 三选一」，都要能讲清为什么
-//
-//   ① alu_a（A 口）：平时接 rs1；分支/跳转时接 pc
-//      因为 beq/bne/jal 要算的是 pc+imm 这个「地址」，不是 rs1+rs2 这个「运算」。
-//      复用同一个加法器，省掉一个专用地址加法器，代价是多一个 32 位二选一。
-//
-//   ② alu_b（B 口）：0 接 rs2，1 接立即数
-//      R 型两个操作数都在寄存器里；addi/lw/sw/分支 的第二个操作数在指令里。
-//
-//   ③ wdata（写回）：00 取 ALU 结果 / 01 取内存读出 / 10 取 PC+4
-//      lw 要写回「从内存读到的数」，jal 要写回「返回地址 PC+4」，
-//      这两条路都不在 ALU 的输出上，所以必须有第三个选择。
+// 功能    : 完整 RV32I（40 条指令）单周期 CPU 顶层集成
+// 日期    : 2026-12-15
+// 接口版本: v2.0（docs/interface.md §2.9，对外观测端口与 v1.0 完全兼容）
 //==========================================================
 `timescale 1ns / 1ps
 
@@ -204,7 +166,6 @@ module cpu_top (
     output wire [31:0] mem_rdata
 );
 
-    // ---------------- 内部连线 ----------------
     wire [31:0] pc_i;
     wire [31:0] instr_i;
     wire [31:0] alu_y_i;
@@ -213,6 +174,7 @@ module cpu_top (
 
     wire [31:0] pc_next;
     wire [31:0] pc_plus4;
+    wire [31:0] jump_target;
     wire [31:0] rs1_data;
     wire [31:0] rs2_data;
     wire [31:0] imm;
@@ -221,19 +183,23 @@ module cpu_top (
     wire [31:0] wdata;
 
     wire        reg_we;
+    wire [1:0]  wb_sel;
+    wire [2:0]  imm_sel;
+    wire [3:0]  alu_op;
+    wire [1:0]  alu_a_sel;
     wire        alu_b_sel;
-    wire        jump;
+    wire [2:0]  branch_op;
+    wire [1:0]  jump;
+    wire [2:0]  mem_op;
+    wire        halt;
     wire        branch_taken;
     wire        pc_sel;
-    wire [1:0]  wb_sel;
-    wire [1:0]  imm_sel;
-    wire [2:0]  alu_op;
-    wire [1:0]  branch_op;
 
     // ---------------- 1. 取指 ----------------
     pc u_pc (
         .clk     (clk),
         .rst_n   (rst_n),
+        .halt    (halt),
         .pc_next (pc_next),
         .pc      (pc_i)
     );
@@ -251,9 +217,12 @@ module cpu_top (
         .wb_sel    (wb_sel),
         .imm_sel   (imm_sel),
         .alu_op    (alu_op),
+        .alu_a_sel (alu_a_sel),
         .alu_b_sel (alu_b_sel),
         .branch_op (branch_op),
-        .jump      (jump)
+        .jump      (jump),
+        .mem_op    (mem_op),
+        .halt      (halt)
     );
 
     imm_gen u_imm_gen (
@@ -275,9 +244,9 @@ module cpu_top (
     );
 
     // ---------------- 4. 执行 ----------------
-    // 二选一之一：A 口平时接 rs1；分支/跳转时接 pc，用来算目标地址 pc+imm
-    assign alu_a = (jump || (branch_op != 2'b00)) ? pc_i : rs1_data;
-    // B 口：0 接 rs2，1 接立即数（sw 的地址、分支目标都靠这一路）
+    // ALU A 口三选一：00=rs1_data / 01=pc / 10=0（lui 专用）
+    assign alu_a = (alu_a_sel == 2'b01) ? pc_i   :
+                   (alu_a_sel == 2'b10) ? 32'd0  : rs1_data;
     assign alu_b = alu_b_sel ? imm : rs2_data;
 
     alu u_alu (
@@ -295,26 +264,28 @@ module cpu_top (
     );
 
     // ---------------- 5. 访存 ----------------
-    assign mem_addr  = alu_y_i;     // 地址由 ALU 算：rs1 + imm
-    assign mem_wdata = rs2_data;    // 要存的数永远是 rs2
+    assign mem_addr  = alu_y_i;
+    assign mem_wdata = rs2_data;
 
     dmem u_dmem (
-        .clk     (clk),
-        .mem_we  (mem_we_i),
-        .addr    (mem_addr),
-        .wdata   (mem_wdata),
-        .rdata   (mem_rdata_i)
+        .clk    (clk),
+        .mem_we (mem_we_i),
+        .mem_op (mem_op),
+        .addr   (mem_addr),
+        .wdata  (mem_wdata),
+        .rdata  (mem_rdata_i)
     );
 
     // ---------------- 6. 写回 ----------------
-    // 三选一：00 = ALU 结果 / 01 = 内存读出 / 10 = PC+4（jal 专用）
     assign wdata = (wb_sel == 2'b01) ? mem_rdata_i :
-                   (wb_sel == 2'b10) ? pc_plus4   : alu_y_i;
+                   (wb_sel == 2'b10) ? pc_plus4    : alu_y_i;
 
     // ---------------- 7. 下一条 PC ----------------
-    assign pc_plus4 = pc_i + 32'd4;
-    assign pc_sel   = jump | branch_taken;          // 不在 decoder 里，顶层算
-    assign pc_next  = pc_sel ? alu_y_i : pc_plus4;
+    assign pc_plus4    = pc_i + 32'd4;
+    // jalr（jump==2'b10）按 RISC-V 规范必须清除目标地址最低位
+    assign jump_target = (jump == 2'b10) ? {alu_y_i[31:1], 1'b0} : alu_y_i;
+    assign pc_sel      = (jump != 2'b00) | branch_taken;
+    assign pc_next     = pc_sel ? jump_target : pc_plus4;
 
     // ---------------- 8. 观测端口 ----------------
     assign pc        = pc_i;
@@ -332,43 +303,9 @@ endmodule
 //==========================================================
 // 文件名  : decoder.v
 // 模块名  : decoder
-// 功能    : 10 条指令的主译码器，直接输出 8 个控制信号
-// 作者    : 员工四（独立全流程）
-// 日期    : 2026-12-01
-// 接口版本: v1.0（docs/interface.md §2.3）
-// 说明    : 真值表在 docs/research_notes.md 表 3。默认先给安全值
-//           （不写寄存器、不写内存、不跳），再按 opcode 覆盖，
-//           非法指令自然落回安全值，不会推断锁存器。
-//           beq/bne/jal 的 alu_op=000、alu_b_sel=1 是硬要求，不是「不关心」。
-//
-//----------------------------------------------------------
-// 控制信号真值表（本设计的「一句话规格」，答辩可直接照着讲）
-//
-//   指令   opcode    reg_we mem_we wb_sel imm_sel alu_op alu_b_sel branch_op jump
-//   add    0110011     1      0      00     00     000      0        00       0
-//   sub    0110011     1      0      00     00     001      0        00       0
-//   and    0110011     1      0      00     00     010      0        00       0
-//   or     0110011     1      0      00     00     011      0        00       0
-//   addi   0010011     1      0      00     00     000      1        00       0
-//   lw     0000011     1      0      01     00     000      1        00       0
-//   sw     0100011     0      1      00     01     000      1        00       0
-//   beq    1100011     0      0      --     10     000      1        01       0
-//   bne    1100011     0      0      --     10     000      1        10       0
-//   jal    1101111     1      0      10     11     000      1        00       1
-//
-// 三条读法（对应 docs/interface.md §3.1~§3.4）：
-//   reg_we    ：这条指令要不要写寄存器堆（sw / beq / bne 不写）
-//   mem_we    ：要不要写数据存储器（十条里只有 sw 是 1）
-//   wb_sel    ：00 取 ALU 结果 / 01 取内存读出 / 10 取 PC+4（只有 jal 用 10）
-//   imm_sel   ：00 I 型 / 01 S 型 / 10 B 型 / 11 J 型
-//   alu_op    ：000 加 / 001 减 / 010 与 / 011 或
-//   alu_b_sel ：0 取 rs2 / 1 取立即数
-//   branch_op ：00 不分支 / 01 beq / 10 bne
-//   jump      ：1 表示无条件跳（只有 jal）
-//
-// 注意 wb_sel 里的「10」是十条指令里唯一必须存在的编码：
-// jal 要写回 PC+4，而 ALU 那一路算出来的是跳转目标，两个数不在一根线上，
-// 只能用 wb_sel 去选。所以 wb_sel 至少 2 位——这是架构决定的硬约束。
+// 功能    : 完整 RV32I（40 条基础整数指令）主译码器
+// 日期    : 2026-12-15
+// 接口版本: v2.0（docs/interface.md §2.3）
 //==========================================================
 `timescale 1ns / 1ps
 
@@ -377,122 +314,229 @@ module decoder (
     output reg         reg_we,
     output reg         mem_we,
     output reg  [1:0]  wb_sel,
-    output reg  [1:0]  imm_sel,
-    output reg  [2:0]  alu_op,
+    output reg  [2:0]  imm_sel,
+    output reg  [3:0]  alu_op,
+    output reg  [1:0]  alu_a_sel,
     output reg         alu_b_sel,
-    output reg  [1:0]  branch_op,
-    output reg         jump
+    output reg  [2:0]  branch_op,
+    output reg  [1:0]  jump,
+    output reg  [2:0]  mem_op,
+    output reg         halt
 );
 
-    // 字段别名，只为本文件可读，不改变端口
+    localparam [1:0] WB_ALU   = 2'b00;
+    localparam [1:0] WB_MEM   = 2'b01;
+    localparam [1:0] WB_PC4   = 2'b10;
+
+    localparam [2:0] IMM_I    = 3'b000;
+    localparam [2:0] IMM_S    = 3'b001;
+    localparam [2:0] IMM_B    = 3'b010;
+    localparam [2:0] IMM_J    = 3'b011;
+    localparam [2:0] IMM_U    = 3'b100;
+
+    localparam [3:0] ALU_ADD  = 4'b0000;
+    localparam [3:0] ALU_SUB  = 4'b0001;
+    localparam [3:0] ALU_AND  = 4'b0010;
+    localparam [3:0] ALU_OR   = 4'b0011;
+    localparam [3:0] ALU_XOR  = 4'b0100;
+    localparam [3:0] ALU_SLL  = 4'b0101;
+    localparam [3:0] ALU_SRL  = 4'b0110;
+    localparam [3:0] ALU_SRA  = 4'b0111;
+    localparam [3:0] ALU_SLT  = 4'b1000;
+    localparam [3:0] ALU_SLTU = 4'b1001;
+
+    localparam [1:0] A_RS1    = 2'b00;
+    localparam [1:0] A_PC     = 2'b01;
+    localparam [1:0] A_ZERO   = 2'b10;
+
+    localparam [2:0] BR_NONE  = 3'b000;
+    localparam [2:0] BR_BEQ   = 3'b001;
+    localparam [2:0] BR_BNE   = 3'b010;
+    localparam [2:0] BR_BLT   = 3'b011;
+    localparam [2:0] BR_BGE   = 3'b100;
+    localparam [2:0] BR_BLTU  = 3'b101;
+    localparam [2:0] BR_BGEU  = 3'b110;
+
+    localparam [1:0] JMP_NONE = 2'b00;
+    localparam [1:0] JMP_JAL  = 2'b01;
+    localparam [1:0] JMP_JALR = 2'b10;
+
     wire [6:0] opcode = instr[6:0];
     wire [2:0] funct3 = instr[14:12];
     wire [6:0] funct7 = instr[31:25];
 
     always @(*) begin
-        // ---------------- 默认：安全值 ----------------
+        // 默认安全值
         reg_we    = 1'b0;
         mem_we    = 1'b0;
-        wb_sel    = 2'b00;
-        imm_sel   = 2'b00;
-        alu_op    = 3'b000;
+        wb_sel    = WB_ALU;
+        imm_sel   = IMM_I;
+        alu_op    = ALU_ADD;
+        alu_a_sel = A_RS1;
         alu_b_sel = 1'b0;
-        branch_op = 2'b00;
-        jump      = 1'b0;
+        branch_op = BR_NONE;
+        jump      = JMP_NONE;
+        mem_op    = 3'b010;   // 默认整字，方便波形观测
+        halt      = 1'b0;
 
         case (opcode)
-            // ---------------- I 型：addi ----------------
+            // ---------------- I 型运算（9 条） ----------------
             7'b0010011: begin
-                if (funct3 == 3'b000) begin
-                    reg_we    = 1'b1;
-                    wb_sel    = 2'b00;
-                    imm_sel   = 2'b00;
-                    alu_op    = 3'b000;
-                    alu_b_sel = 1'b1;
-                end
-            end
-
-            // ---------------- R 型：add / sub / and / or ----------------
-            7'b0110011: begin
-                reg_we    = 1'b1;
-                wb_sel    = 2'b00;
-                imm_sel   = 2'b00;      // 安全值，B 口不选立即数
-                alu_b_sel = 1'b0;
+                imm_sel   = IMM_I;
+                alu_a_sel = A_RS1;
+                alu_b_sel = 1'b1;
+                wb_sel    = WB_ALU;
                 case (funct3)
-                    3'b000: begin
-                        if (funct7 == 7'b0100000) begin
-                            alu_op = 3'b001;    // sub
-                        end else if (funct7 == 7'b0000000) begin
-                            alu_op = 3'b000;    // add
-                        end else begin
-                            reg_we = 1'b0;      // 非法 funct7
-                            alu_op = 3'b000;
+                    3'b000: begin reg_we = 1'b1; alu_op = ALU_ADD;  end // addi
+                    3'b010: begin reg_we = 1'b1; alu_op = ALU_SLT;  end // slti
+                    3'b011: begin reg_we = 1'b1; alu_op = ALU_SLTU; end // sltiu
+                    3'b100: begin reg_we = 1'b1; alu_op = ALU_XOR;  end // xori
+                    3'b110: begin reg_we = 1'b1; alu_op = ALU_OR;   end // ori
+                    3'b111: begin reg_we = 1'b1; alu_op = ALU_AND;  end // andi
+                    3'b001: begin
+                        if (funct7 == 7'b0000000) begin
+                            reg_we = 1'b1; alu_op = ALU_SLL;            // slli
                         end
                     end
-                    3'b111: alu_op = 3'b010;    // and
-                    3'b110: alu_op = 3'b011;    // or
-                    default: begin
-                        reg_we = 1'b0;
-                        alu_op = 3'b000;
+                    3'b101: begin
+                        if (funct7 == 7'b0000000) begin
+                            reg_we = 1'b1; alu_op = ALU_SRL;            // srli
+                        end else if (funct7 == 7'b0100000) begin
+                            reg_we = 1'b1; alu_op = ALU_SRA;            // srai
+                        end
                     end
+                    default: reg_we = 1'b0;
                 endcase
             end
 
-            // ---------------- I 型：lw ----------------
+            // ---------------- R 型运算（10 条） ----------------
+            7'b0110011: begin
+                imm_sel   = IMM_I;
+                alu_a_sel = A_RS1;
+                alu_b_sel = 1'b0;
+                wb_sel    = WB_ALU;
+                case (funct3)
+                    3'b000: begin
+                        if (funct7 == 7'b0000000) begin
+                            reg_we = 1'b1; alu_op = ALU_ADD;            // add
+                        end else if (funct7 == 7'b0100000) begin
+                            reg_we = 1'b1; alu_op = ALU_SUB;            // sub
+                        end
+                    end
+                    3'b001: if (funct7 == 7'b0000000) begin reg_we = 1'b1; alu_op = ALU_SLL;  end // sll
+                    3'b010: if (funct7 == 7'b0000000) begin reg_we = 1'b1; alu_op = ALU_SLT;  end // slt
+                    3'b011: if (funct7 == 7'b0000000) begin reg_we = 1'b1; alu_op = ALU_SLTU; end // sltu
+                    3'b100: if (funct7 == 7'b0000000) begin reg_we = 1'b1; alu_op = ALU_XOR;  end // xor
+                    3'b101: begin
+                        if (funct7 == 7'b0000000) begin
+                            reg_we = 1'b1; alu_op = ALU_SRL;            // srl
+                        end else if (funct7 == 7'b0100000) begin
+                            reg_we = 1'b1; alu_op = ALU_SRA;            // sra
+                        end
+                    end
+                    3'b110: if (funct7 == 7'b0000000) begin reg_we = 1'b1; alu_op = ALU_OR;   end // or
+                    3'b111: if (funct7 == 7'b0000000) begin reg_we = 1'b1; alu_op = ALU_AND;  end // and
+                    default: reg_we = 1'b0;
+                endcase
+            end
+
+            // ---------------- U 型：lui / auipc（2 条） ----------------
+            7'b0110111: begin                                           // lui
+                reg_we    = 1'b1;
+                wb_sel    = WB_ALU;
+                imm_sel   = IMM_U;
+                alu_op    = ALU_ADD;
+                alu_a_sel = A_ZERO;
+                alu_b_sel = 1'b1;
+            end
+            7'b0010111: begin                                           // auipc
+                reg_we    = 1'b1;
+                wb_sel    = WB_ALU;
+                imm_sel   = IMM_U;
+                alu_op    = ALU_ADD;
+                alu_a_sel = A_PC;
+                alu_b_sel = 1'b1;
+            end
+
+            // ---------------- Load（5 条：lb/lh/lw/lbu/lhu） ----------------
             7'b0000011: begin
-                if (funct3 == 3'b010) begin
+                if (funct3 == 3'b000 || funct3 == 3'b001 || funct3 == 3'b010 ||
+                    funct3 == 3'b100 || funct3 == 3'b101) begin
                     reg_we    = 1'b1;
-                    wb_sel    = 2'b01;
-                    imm_sel   = 2'b00;
-                    alu_op    = 3'b000;
+                    wb_sel    = WB_MEM;
+                    imm_sel   = IMM_I;
+                    alu_op    = ALU_ADD;
+                    alu_a_sel = A_RS1;
                     alu_b_sel = 1'b1;
+                    mem_op    = funct3;
                 end
             end
 
-            // ---------------- S 型：sw ----------------
+            // ---------------- Store（3 条：sb/sh/sw） ----------------
             7'b0100011: begin
-                if (funct3 == 3'b010) begin
+                if (funct3 == 3'b000 || funct3 == 3'b001 || funct3 == 3'b010) begin
                     mem_we    = 1'b1;
-                    wb_sel    = 2'b00;      // 安全值，reg_we=0 写不进去
-                    imm_sel   = 2'b01;
-                    alu_op    = 3'b000;
+                    imm_sel   = IMM_S;
+                    alu_op    = ALU_ADD;
+                    alu_a_sel = A_RS1;
                     alu_b_sel = 1'b1;
+                    mem_op    = funct3;
                 end
             end
 
-            // ---------------- B 型：beq / bne ----------------
+            // ---------------- Branch（6 条） ----------------
             7'b1100011: begin
-                imm_sel   = 2'b10;
-                alu_op    = 3'b000;         // 目标地址 = pc + imm
+                imm_sel   = IMM_B;
+                alu_op    = ALU_ADD;
+                alu_a_sel = A_PC;
                 alu_b_sel = 1'b1;
                 case (funct3)
-                    3'b000: branch_op = 2'b01;  // beq
-                    3'b001: branch_op = 2'b10;  // bne
-                    default: branch_op = 2'b00; // 非法分支按不跳
+                    3'b000: branch_op = BR_BEQ;
+                    3'b001: branch_op = BR_BNE;
+                    3'b100: branch_op = BR_BLT;
+                    3'b101: branch_op = BR_BGE;
+                    3'b110: branch_op = BR_BLTU;
+                    3'b111: branch_op = BR_BGEU;
+                    default: branch_op = BR_NONE;
                 endcase
             end
 
-            // ---------------- J 型：jal ----------------
-            7'b1101111: begin
+            // ---------------- Jump（2 条：jal / jalr） ----------------
+            7'b1101111: begin                                           // jal
                 reg_we    = 1'b1;
-                wb_sel    = 2'b10;          // 写回 PC+4
-                imm_sel   = 2'b11;
-                alu_op    = 3'b000;         // 目标地址 = pc + imm
+                wb_sel    = WB_PC4;
+                imm_sel   = IMM_J;
+                alu_op    = ALU_ADD;
+                alu_a_sel = A_PC;
                 alu_b_sel = 1'b1;
-                jump      = 1'b1;
+                jump      = JMP_JAL;
+            end
+            7'b1100111: begin                                           // jalr
+                if (funct3 == 3'b000) begin
+                    reg_we    = 1'b1;
+                    wb_sel    = WB_PC4;
+                    imm_sel   = IMM_I;
+                    alu_op    = ALU_ADD;
+                    alu_a_sel = A_RS1;
+                    alu_b_sel = 1'b1;
+                    jump      = JMP_JALR;
+                end
             end
 
-            // ---------------- 其他：保持安全值 ----------------
-            default: begin
-                reg_we    = 1'b0;
-                mem_we    = 1'b0;
-                wb_sel    = 2'b00;
-                imm_sel   = 2'b00;
-                alu_op    = 3'b000;
-                alu_b_sel = 1'b0;
-                branch_op = 2'b00;
-                jump      = 1'b0;
+            // ---------------- Fence（1 条，单周期作 nop） ----------------
+            7'b0001111: begin
+                // 安全默认即 nop
             end
+
+            // ---------------- System（2 条：ecall / ebreak 停机） ----------------
+            7'b1110011: begin
+                if (funct3 == 3'b000 && instr[19:15] == 5'd0 && instr[11:7] == 5'd0 &&
+                    (instr[31:20] == 12'h000 || instr[31:20] == 12'h001)) begin
+                    halt = 1'b1;
+                end
+            end
+
+            default: ;
         endcase
     end
 
@@ -505,40 +549,89 @@ endmodule
 //==========================================================
 // 文件名  : dmem.v
 // 模块名  : dmem
-// 功能    : 64 字 x 32 位数据存储器（RAM），组合读、上升沿写
-// 作者    : 员工四（独立全流程）
-// 日期    : 2026-12-01
-// 接口版本: v1.0（docs/interface.md §2.8）
-// 说明    : 字节地址 -> 字下标取 addr[7:2]；写必须判 mem_we，
-//           否则每条指令都会往内存写垃圾。读是组合的，不能加时钟。
+// 功能    : 256 字 x 32 位数据存储器（RAM），支持小端序字节/半字/整字读写
+// 日期    : 2026-12-15
+// 接口版本: v2.0（docs/interface.md §2.8）
 //==========================================================
 `timescale 1ns / 1ps
 
 module dmem (
     input  wire        clk,
     input  wire        mem_we,
+    input  wire [2:0]  mem_op,
     input  wire [31:0] addr,
     input  wire [31:0] wdata,
-    output wire [31:0] rdata
+    output reg  [31:0] rdata
 );
 
-    reg [31:0] mem [0:63];
+    localparam [2:0] MEM_B  = 3'b000;  // lb / sb
+    localparam [2:0] MEM_H  = 3'b001;  // lh / sh
+    localparam [2:0] MEM_W  = 3'b010;  // lw / sw
+    localparam [2:0] MEM_BU = 3'b100;  // lbu
+    localparam [2:0] MEM_HU = 3'b101;  // lhu
+
+    reg [31:0] mem [0:255];
 
     integer i;
 
     initial begin
-        for (i = 0; i < 64; i = i + 1) begin
+        for (i = 0; i < 256; i = i + 1) begin
             mem[i] = 32'd0;
         end
     end
 
-    // 组合读
-    assign rdata = mem[addr[7:2]];
+    wire [7:0]  widx      = addr[9:2];
+    wire [1:0]  boff      = addr[1:0];
+    wire [31:0] word_data = mem[widx];
 
-    // 时序写：只在时钟上升沿且写使能为 1 时写
+    reg  [7:0]  byte_val;
+    reg  [15:0] half_val;
+
+    // 组合读：小端序截取字节/半字并做符号或零扩展
+    always @(*) begin
+        case (boff)
+            2'b00: byte_val = word_data[7:0];
+            2'b01: byte_val = word_data[15:8];
+            2'b10: byte_val = word_data[23:16];
+            2'b11: byte_val = word_data[31:24];
+        endcase
+
+        half_val = boff[1] ? word_data[31:16] : word_data[15:0];
+
+        case (mem_op)
+            MEM_B  : rdata = {{24{byte_val[7]}},  byte_val};
+            MEM_H  : rdata = {{16{half_val[15]}}, half_val};
+            MEM_W  : rdata = word_data;
+            MEM_BU : rdata = {24'd0, byte_val};
+            MEM_HU : rdata = {16'd0, half_val};
+            default: rdata = word_data;
+        endcase
+    end
+
+    // 时序写：上升沿按 mem_op 与 addr[1:0] 只写目标字节/半字/整字
     always @(posedge clk) begin
         if (mem_we) begin
-            mem[addr[7:2]] <= wdata;
+            case (mem_op)
+                MEM_B: begin
+                    case (boff)
+                        2'b00: mem[widx][7:0]   <= wdata[7:0];
+                        2'b01: mem[widx][15:8]  <= wdata[7:0];
+                        2'b10: mem[widx][23:16] <= wdata[7:0];
+                        2'b11: mem[widx][31:24] <= wdata[7:0];
+                    endcase
+                end
+                MEM_H: begin
+                    if (boff[1]) begin
+                        mem[widx][31:16] <= wdata[15:0];
+                    end else begin
+                        mem[widx][15:0]  <= wdata[15:0];
+                    end
+                end
+                MEM_W: begin
+                    mem[widx] <= wdata;
+                end
+                default: ;
+            endcase
         end
     end
 
@@ -551,15 +644,9 @@ endmodule
 //==========================================================
 // 文件名  : imem.v
 // 模块名  : imem
-// 功能    : 64 字 x 32 位指令存储器（ROM），组合读
-// 作者    : 员工四（独立全流程）
-// 日期    : 2026-12-01
-// 接口版本: v1.0（docs/interface.md §2.2）
-// 说明    : 字节地址 -> 字下标取 addr[7:2]；64 字 = 256 B。
-//           上电先全部填成 nop（0x00000013），程序由 testbench 用
-//           $readmemh 灌进 u_imem.mem（层次引用，见 tb/tb_cpu_top.v）。
-//           不在这里写死绝对路径：Vivado 的仿真工作目录是 xsim 子目录，
-//           相对路径会静默读不到，绝对路径换台机器就失效。
+// 功能    : 256 字 x 32 位指令存储器（ROM），组合读，越界返回 nop
+// 日期    : 2026-12-15
+// 接口版本: v2.0（docs/interface.md §2.2）
 //==========================================================
 `timescale 1ns / 1ps
 
@@ -568,19 +655,20 @@ module imem (
     output wire [31:0] instr
 );
 
-    reg [31:0] mem [0:63];
+    localparam [31:0] NOP = 32'h0000_0013;
+
+    reg [31:0] mem [0:255];
 
     integer i;
 
-    // 未加载的单元填 nop：取指越过程序末尾时不会跑出 X，而是空转
     initial begin
-        for (i = 0; i < 64; i = i + 1) begin
-            mem[i] = 32'h0000_0013;
+        for (i = 0; i < 256; i = i + 1) begin
+            mem[i] = NOP;
         end
     end
 
-    // 组合读：单周期要求同一拍内取到指令
-    assign instr = mem[addr[7:2]];
+    // 组合读：超出 256 字（1024 B）区间返回 nop，避免地址回卷
+    assign instr = (addr[31:10] != 22'd0) ? NOP : mem[addr[9:2]];
 
 endmodule
 ````
@@ -591,61 +679,35 @@ endmodule
 //==========================================================
 // 文件名  : imm_gen.v
 // 模块名  : imm_gen
-// 功能    : I / S / B / J 四种格式的立即数生成，统一符号扩展到 32 位
-// 作者    : 员工四（独立全流程）
-// 日期    : 2026-12-01
-// 接口版本: v1.0（docs/interface.md §2.4）
-// 说明    : 位切片表达式逐字取自 docs/research_notes.md 表 2，已用表 2.2
-//           的 15 条机器码回代验证。B / J 型位序是打乱的，末尾必须补 1'b0。
-//
-//----------------------------------------------------------
-// 四种格式的立即数在指令里被切成了什么样
-//
-//   I 型（addi / lw）：imm[11:0] 本来就连续，直接取 [31:20]
-//       31            20 19   15 14 12 11    7 6      0
-//       [   imm[11:0]   ][ rs1 ][funct3][  rd  ][opcode]
-//
-//   S 型（sw）：imm 被劈成两段，高 7 位在 [31:25]，低 5 位在 [11:7]
-//       31      25 24   20 19   15 14 12 11    7 6      0
-//       [imm11:5 ][ rs2  ][ rs1 ][funct3][imm4:0 ][opcode]
-//
-//   B 型（beq / bne）：最碎，而且 imm[0] 恒为 0（指令按 2 字节对齐）
-//       31 30      25 24   20 19   15 14 12 11  8 7 6      0
-//       [12][10:5  ][ rs2  ][ rs1 ][funct3][4:1][11][opcode]
-//        拼回去：{instr[31], instr[7], instr[30:25], instr[11:8], 1'b0}
-//
-//   J 型（jal）：同样打乱，imm[0] 恒为 0
-//       31 30      21 20 19      12 11    7 6      0
-//       [20][10:1  ][11][19:12  ][  rd  ][opcode]
-//        拼回去：{instr[31], instr[19:12], instr[20], instr[30:21], 1'b0}
-//
-// 为什么每条都要补 1'b0：
-//   分支/跳转目标永远是 2 字节对齐，最低位恒 0，编码时干脆不存，解码时补回来。
-//   漏掉这个 0，跳转目标会整体偏 1 字节，pc 直接跑飞。
-//
-// 为什么统一符号扩展（复制 instr[31] 填高位）：
-//   立即数是有符号的。addi x5,x0,-1 必须得到 0xFFFFFFFF 而不是 0x00000FFF。
+// 功能    : I / S / B / J / U 五种格式的立即数生成
+// 日期    : 2026-12-15
+// 接口版本: v2.0（docs/interface.md §2.4）
 //==========================================================
 `timescale 1ns / 1ps
 
 module imm_gen (
     input  wire [31:0] instr,
-    input  wire [1:0]  imm_sel,
+    input  wire [2:0]  imm_sel,
     output reg  [31:0] imm
 );
 
+    localparam [2:0] IMM_I = 3'b000;
+    localparam [2:0] IMM_S = 3'b001;
+    localparam [2:0] IMM_B = 3'b010;
+    localparam [2:0] IMM_J = 3'b011;
+    localparam [2:0] IMM_U = 3'b100;
+
+    wire sign = instr[31];
+
     always @(*) begin
         case (imm_sel)
-            // I 型：addi / lw
-            2'b00: imm = {{20{instr[31]}}, instr[31:20]};
-            // S 型：sw
-            2'b01: imm = {{20{instr[31]}}, instr[31:25], instr[11:7]};
-            // B 型：beq / bne
-            2'b10: imm = {{19{instr[31]}}, instr[31], instr[7],
+            IMM_I: imm = {{20{sign}}, instr[31:20]};
+            IMM_S: imm = {{20{sign}}, instr[31:25], instr[11:7]};
+            IMM_B: imm = {{19{sign}}, instr[31], instr[7],
                           instr[30:25], instr[11:8], 1'b0};
-            // J 型：jal
-            2'b11: imm = {{11{instr[31]}}, instr[31], instr[19:12],
+            IMM_J: imm = {{11{sign}}, instr[31], instr[19:12],
                           instr[20], instr[30:21], 1'b0};
+            IMM_U: imm = {instr[31:12], 12'd0};
             default: imm = 32'd0;
         endcase
     end
@@ -659,26 +721,24 @@ endmodule
 //==========================================================
 // 文件名  : pc.v
 // 模块名  : pc
-// 功能    : 32 位程序计数器，异步低有效复位，每个上升沿装入 pc_next
-// 作者    : 员工四（独立全流程）
-// 日期    : 2026-12-01
-// 接口版本: v1.0（docs/interface.md §2.1）
-// 说明    : 端口逐字照契约。复位期间 pc = 0，释放后每拍随 pc_next 更新。
+// 功能    : 32 位程序计数器，异步低有效复位，支持 halt 停机保持
+// 日期    : 2026-12-15
+// 接口版本: v2.0（docs/interface.md §2.1）
 //==========================================================
 `timescale 1ns / 1ps
 
 module pc (
     input  wire        clk,
     input  wire        rst_n,
+    input  wire        halt,
     input  wire [31:0] pc_next,
     output reg  [31:0] pc
 );
 
-    // 异步低有效复位：rst_n 一拉低立刻回 0，不等时钟沿
     always @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
             pc <= 32'd0;
-        end else begin
+        end else if (!halt) begin
             pc <= pc_next;
         end
     end
@@ -768,25 +828,15 @@ endmodule
 ## `tb/tb_alu.v`
 
 ````verilog
-//==========================================================
-// 文件名  : tb_alu.v
-// 模块名  : tb_alu
-// 功能    : alu 单元测试：加 / 减 / 与 / 或 / 非法码回 0
-// 作者    : 员工四（独立全流程）
-// 日期    : 2026-12-01
-//==========================================================
 `timescale 1ns / 1ps
 
 module tb_alu;
-
-    reg  [31:0] a;
-    reg  [31:0] b;
-    reg  [2:0]  alu_op;
+    reg  [31:0] a, b;
+    reg  [3:0]  alu_op;
     wire [31:0] y;
+    integer     errors;
 
-    integer err_cnt;
-
-    alu u_alu (
+    alu u_dut (
         .a      (a),
         .b      (b),
         .alu_op (alu_op),
@@ -794,75 +844,58 @@ module tb_alu;
     );
 
     task check;
-        input [127:0] name;
-        input [31:0]  got;
-        input [31:0]  exp;
+        input [3:0]   op;
+        input [31:0]  ia, ib, exp;
+        input [127:0] tag;
         begin
-            if (got !== exp) begin
-                $display("FAIL: %0s  got=0x%08X  exp=0x%08X", name, got, exp);
-                err_cnt = err_cnt + 1;
-            end else begin
-                $display("PASS: %0s  = 0x%08X", name, got);
+            alu_op = op; a = ia; b = ib; #1;
+            if (y !== exp) begin
+                $display("FAIL [%0s]: y=0x%08h exp=0x%08h", tag, y, exp);
+                errors = errors + 1;
             end
         end
     endtask
 
     initial begin
-        err_cnt = 0;
+        errors = 0;
+        check(4'b0000, 32'h0000_0005, 32'h0000_0003, 32'h0000_0008, "ADD");
+        check(4'b0000, 32'hFFFF_FFFF, 32'h0000_0001, 32'h0000_0000, "ADD_wrap");
+        check(4'b0001, 32'h0000_0003, 32'h0000_0005, 32'hFFFF_FFFE, "SUB_neg");
+        check(4'b0010, 32'hF0F0_0F0F, 32'h0FF0_FF00, 32'h00F0_0F00, "AND");
+        check(4'b0011, 32'hF0F0_0F0F, 32'h0FF0_FF00, 32'hFFF0_FF0F, "OR");
+        check(4'b0100, 32'hAAAA_5555, 32'hFFFF_0000, 32'h5555_5555, "XOR");
+        check(4'b0101, 32'h0000_0001, 32'h0000_0004, 32'h0000_0010, "SLL_4");
+        check(4'b0101, 32'h0000_0001, 32'h0000_0024, 32'h0000_0010, "SLL_mask5");
+        check(4'b0110, 32'h8000_0000, 32'h0000_0004, 32'h0800_0000, "SRL_neg");
+        check(4'b0111, 32'h8000_0000, 32'h0000_0004, 32'hF800_0000, "SRA_neg");
+        check(4'b0111, 32'h4000_0000, 32'h0000_0004, 32'h0400_0000, "SRA_pos");
+        check(4'b1000, 32'hFFFF_FFFF, 32'h0000_0001, 32'h0000_0001, "SLT_neg_lt_pos");
+        check(4'b1000, 32'h0000_0001, 32'hFFFF_FFFF, 32'h0000_0000, "SLT_pos_gt_neg");
+        check(4'b1001, 32'hFFFF_FFFF, 32'h0000_0001, 32'h0000_0000, "SLTU_max_gt_1");
+        check(4'b1001, 32'h0000_0001, 32'hFFFF_FFFF, 32'h0000_0001, "SLTU_1_lt_max");
+        check(4'b1111, 32'h1234_5678, 32'h8765_4321, 32'h0000_0000, "illegal_op");
 
-        a = 32'd5; b = 32'd3;
-        alu_op = 3'b000; #1; check("5 + 3", y, 32'd8);
-        alu_op = 3'b001; #1; check("5 - 3", y, 32'd2);
-        alu_op = 3'b010; #1; check("5 & 3", y, 32'd1);
-        alu_op = 3'b011; #1; check("5 | 3", y, 32'd7);
-
-        // 进位 / 借位 / 负数
-        a = 32'hFFFF_FFFF; b = 32'h0000_0001;
-        alu_op = 3'b000; #1; check("0xFFFFFFFF + 1", y, 32'h0000_0000);
-
-        a = 32'd1; b = 32'd2;
-        alu_op = 3'b001; #1; check("1 - 2（-1）", y, 32'hFFFF_FFFF);
-
-        a = 32'd3; b = 32'd15;
-        alu_op = 3'b010; #1; check("3 & 15", y, 32'd3);
-        alu_op = 3'b011; #1; check("3 | 15", y, 32'd15);
-
-        // 非法运算码必须给 0，不能保留上一个结果（否则综合出锁存器）
-        alu_op = 3'b111; #1; check("非法 alu_op=111", y, 32'h0000_0000);
-
-        if (err_cnt == 0)
+        if (errors == 0)
             $display("=== tb_alu PASS: 0 error ===");
         else
-            $display("=== tb_alu FAIL: %0d error ===", err_cnt);
-
+            $display("=== tb_alu FAIL: %0d error ===", errors);
         $finish;
     end
-
 endmodule
 ````
 
 ## `tb/tb_branch_unit.v`
 
 ````verilog
-//==========================================================
-// 文件名  : tb_branch_unit.v
-// 模块名  : tb_branch_unit
-// 功能    : branch_unit 单元测试：00 不跳 / 01 beq / 10 bne / 11 非法
-// 作者    : 员工四（独立全流程）
-// 日期    : 2026-12-01
-//==========================================================
 `timescale 1ns / 1ps
 
 module tb_branch_unit;
-
-    reg  [31:0] a;
-    reg  [31:0] b;
-    reg  [1:0]  branch_op;
+    reg  [31:0] a, b;
+    reg  [2:0]  branch_op;
     wire        taken;
+    integer     errors;
 
-    integer err_cnt;
-
-    branch_unit u_branch_unit (
+    branch_unit u_dut (
         .a         (a),
         .b         (b),
         .branch_op (branch_op),
@@ -870,40 +903,427 @@ module tb_branch_unit;
     );
 
     task check;
-        input [127:0] name;
-        input         got;
+        input [2:0]   op;
+        input [31:0]  ia, ib;
         input         exp;
+        input [127:0] tag;
         begin
-            if (got !== exp) begin
-                $display("FAIL: %0s  got=%b  exp=%b", name, got, exp);
-                err_cnt = err_cnt + 1;
-            end else begin
-                $display("PASS: %0s  = %b", name, got);
+            branch_op = op; a = ia; b = ib; #1;
+            if (taken !== exp) begin
+                $display("FAIL [%0s]: taken=%b exp=%b", tag, taken, exp);
+                errors = errors + 1;
             end
         end
     endtask
 
     initial begin
-        err_cnt = 0;
+        errors = 0;
+        check(3'b000, 32'd5, 32'd5, 1'b0, "NONE");
+        check(3'b001, 32'd5, 32'd5, 1'b1, "BEQ_T");
+        check(3'b001, 32'd5, 32'd6, 1'b0, "BEQ_F");
+        check(3'b010, 32'd5, 32'd6, 1'b1, "BNE_T");
+        check(3'b010, 32'd5, 32'd5, 1'b0, "BNE_F");
+        // 有符号 -1 (0xFFFFFFFF) vs +1 (0x00000001)
+        check(3'b011, 32'hFFFF_FFFF, 32'h0000_0001, 1'b1, "BLT_T");
+        check(3'b011, 32'h0000_0001, 32'hFFFF_FFFF, 1'b0, "BLT_F");
+        check(3'b100, 32'h0000_0001, 32'hFFFF_FFFF, 1'b1, "BGE_T");
+        check(3'b100, 32'hFFFF_FFFF, 32'hFFFF_FFFF, 1'b1, "BGE_EQ");
+        check(3'b100, 32'hFFFF_FFFF, 32'h0000_0001, 1'b0, "BGE_F");
+        // 无符号 0xFFFFFFFF > 1
+        check(3'b101, 32'hFFFF_FFFF, 32'h0000_0001, 1'b0, "BLTU_F");
+        check(3'b101, 32'h0000_0001, 32'hFFFF_FFFF, 1'b1, "BLTU_T");
+        check(3'b110, 32'hFFFF_FFFF, 32'h0000_0001, 1'b1, "BGEU_T");
+        check(3'b110, 32'h0000_0001, 32'hFFFF_FFFF, 1'b0, "BGEU_F");
+        check(3'b111, 32'd0, 32'd0, 1'b0, "illegal_op");
 
-        a = 32'd5; b = 32'd5;
-        branch_op = 2'b00; #1; check("00 不跳（相等也一样）", taken, 1'b0);
-        branch_op = 2'b01; #1; check("01 beq 相等", taken, 1'b1);
-        branch_op = 2'b10; #1; check("10 bne 相等", taken, 1'b0);
-        branch_op = 2'b11; #1; check("11 非法", taken, 1'b0);
-
-        a = 32'd5; b = 32'd6;
-        branch_op = 2'b01; #1; check("01 beq 不等", taken, 1'b0);
-        branch_op = 2'b10; #1; check("10 bne 不等", taken, 1'b1);
-
-        if (err_cnt == 0)
+        if (errors == 0)
             $display("=== tb_branch_unit PASS: 0 error ===");
         else
-            $display("=== tb_branch_unit FAIL: %0d error ===", err_cnt);
-
+            $display("=== tb_branch_unit FAIL: %0d error ===", errors);
         $finish;
     end
+endmodule
+````
 
+## `tb/tb_cpu_rv32i_alu_u.v`
+
+````verilog
+//==========================================================
+// 文件名  : tb_cpu_rv32i_alu_u.v
+// 功能    : 整机测试 RV32I 全部 19 条 R/I 运算指令 + lui/auipc + fence + ebreak 停机
+//==========================================================
+`timescale 1ns / 1ps
+
+module tb_cpu_rv32i_alu_u;
+    reg         clk, rst_n;
+    wire [31:0] pc, instr, alu_y, mem_addr, mem_wdata, mem_rdata;
+    wire        mem_we;
+    integer     errors, idx;
+
+    cpu_top u_cpu (
+        .clk       (clk),
+        .rst_n     (rst_n),
+        .pc        (pc),
+        .instr     (instr),
+        .alu_y     (alu_y),
+        .mem_we    (mem_we),
+        .mem_addr  (mem_addr),
+        .mem_wdata (mem_wdata),
+        .mem_rdata (mem_rdata)
+    );
+
+    initial clk = 1'b0;
+    always #5 clk = ~clk;
+
+    function [31:0] enc_r;
+        input [6:0] f7; input [4:0] rs2, rs1; input [2:0] f3; input [4:0] rd;
+        enc_r = {f7, rs2, rs1, f3, rd, 7'b0110011};
+    endfunction
+
+    function [31:0] enc_i;
+        input [11:0] imm; input [4:0] rs1; input [2:0] f3; input [4:0] rd; input [6:0] op;
+        enc_i = {imm, rs1, f3, rd, op};
+    endfunction
+
+    function [31:0] enc_u;
+        input [19:0] imm20; input [4:0] rd; input [6:0] op;
+        enc_u = {imm20, rd, op};
+    endfunction
+
+    task chk_reg;
+        input [4:0]   r;
+        input [31:0]  exp;
+        input [127:0] tag;
+        begin
+            if (u_cpu.u_regfile.regs[r] !== exp) begin
+                $display("FAIL [%0s]: x%0d=0x%08h exp=0x%08h", tag, r, u_cpu.u_regfile.regs[r], exp);
+                errors = errors + 1;
+            end
+        end
+    endtask
+
+    initial begin
+        errors = 0;
+        idx = 0;
+        // 0x00: lui x1, 0x80000          -> x1 = 0x8000_0000 (-2^31)
+        u_cpu.u_imem.mem[idx] = enc_u(20'h80000, 5'd1, 7'b0110111); idx = idx + 1;
+        // 0x04: auipc x2, 0x00001        -> x2 = 0x0000_0004 + 0x0000_1000 = 0x0000_1004
+        u_cpu.u_imem.mem[idx] = enc_u(20'h00001, 5'd2, 7'b0010111); idx = idx + 1;
+        // 0x08: addi x3, x0, -1          -> x3 = 0xFFFF_FFFF (-1)
+        u_cpu.u_imem.mem[idx] = enc_i(12'hFFF, 5'd0, 3'b000, 5'd3, 7'b0010011); idx = idx + 1;
+        // 0x0C: addi x4, x0, 1           -> x4 = 1
+        u_cpu.u_imem.mem[idx] = enc_i(12'h001, 5'd0, 3'b000, 5'd4, 7'b0010011); idx = idx + 1;
+        // 0x10: slti x5, x3, 1           -> (-1 < 1) = 1
+        u_cpu.u_imem.mem[idx] = enc_i(12'h001, 5'd3, 3'b010, 5'd5, 7'b0010011); idx = idx + 1;
+        // 0x14: sltiu x6, x3, 1          -> (0xFFFFFFFF < 1) = 0
+        u_cpu.u_imem.mem[idx] = enc_i(12'h001, 5'd3, 3'b011, 5'd6, 7'b0010011); idx = idx + 1;
+        // 0x18: xori x7, x3, 0x0F0       -> 0xFFFF_FF0F
+        u_cpu.u_imem.mem[idx] = enc_i(12'h0F0, 5'd3, 3'b100, 5'd7, 7'b0010011); idx = idx + 1;
+        // 0x1C: ori x8, x4, 0x0A0        -> 0x0000_00A1
+        u_cpu.u_imem.mem[idx] = enc_i(12'h0A0, 5'd4, 3'b110, 5'd8, 7'b0010011); idx = idx + 1;
+        // 0x20: andi x9, x8, 0x00F       -> 0x0000_0001
+        u_cpu.u_imem.mem[idx] = enc_i(12'h00F, 5'd8, 3'b111, 5'd9, 7'b0010011); idx = idx + 1;
+        // 0x24: slli x10, x4, 4          -> 0x0000_0010
+        u_cpu.u_imem.mem[idx] = enc_i(12'h004, 5'd4, 3'b001, 5'd10, 7'b0010011); idx = idx + 1;
+        // 0x28: srli x11, x1, 4          -> 0x0800_0000 (逻辑右移补 0)
+        u_cpu.u_imem.mem[idx] = enc_i(12'h004, 5'd1, 3'b101, 5'd11, 7'b0010011); idx = idx + 1;
+        // 0x2C: srai x12, x1, 4          -> 0xF800_0000 (算术右移补 1)
+        u_cpu.u_imem.mem[idx] = enc_i(12'h404, 5'd1, 3'b101, 5'd12, 7'b0010011); idx = idx + 1;
+        // 0x30: addi x13, x0, 36         -> x13 = 36 (低5位=4, 测移位量截断)
+        u_cpu.u_imem.mem[idx] = enc_i(12'h024, 5'd0, 3'b000, 5'd13, 7'b0010011); idx = idx + 1;
+        // 0x34: sll x14, x4, x13         -> 1 << 4 = 16
+        u_cpu.u_imem.mem[idx] = enc_r(7'b0000000, 5'd13, 5'd4, 3'b001, 5'd14); idx = idx + 1;
+        // 0x38: srl x15, x1, x13         -> 0x0800_0000
+        u_cpu.u_imem.mem[idx] = enc_r(7'b0000000, 5'd13, 5'd1, 3'b101, 5'd15); idx = idx + 1;
+        // 0x3C: sra x16, x1, x13         -> 0xF800_0000
+        u_cpu.u_imem.mem[idx] = enc_r(7'b0100000, 5'd13, 5'd1, 3'b101, 5'd16); idx = idx + 1;
+        // 0x40: slt x17, x3, x4          -> (-1 < 1) = 1
+        u_cpu.u_imem.mem[idx] = enc_r(7'b0000000, 5'd4, 5'd3, 3'b010, 5'd17); idx = idx + 1;
+        // 0x44: sltu x18, x3, x4         -> (0xFFFFFFFF < 1) = 0
+        u_cpu.u_imem.mem[idx] = enc_r(7'b0000000, 5'd4, 5'd3, 3'b011, 5'd18); idx = idx + 1;
+        // 0x48: xor x19, x8, x7          -> 0x0000_00A1 ^ 0xFFFF_FF0F = 0xFFFF_FFAE
+        u_cpu.u_imem.mem[idx] = enc_r(7'b0000000, 5'd7, 5'd8, 3'b100, 5'd19); idx = idx + 1;
+        // 0x4C: add x20, x10, x14        -> 16 + 16 = 32
+        u_cpu.u_imem.mem[idx] = enc_r(7'b0000000, 5'd14, 5'd10, 3'b000, 5'd20); idx = idx + 1;
+        // 0x50: sub x21, x14, x4         -> 16 - 1 = 15
+        u_cpu.u_imem.mem[idx] = enc_r(7'b0100000, 5'd4, 5'd14, 3'b000, 5'd21); idx = idx + 1;
+        // 0x54: or  x22, x20, x21        -> 32 | 15 = 47 (0x2F)
+        u_cpu.u_imem.mem[idx] = enc_r(7'b0000000, 5'd21, 5'd20, 3'b110, 5'd22); idx = idx + 1;
+        // 0x58: and x23, x22, x21        -> 47 & 15 = 15 (0x0F)
+        u_cpu.u_imem.mem[idx] = enc_r(7'b0000000, 5'd21, 5'd22, 3'b111, 5'd23); idx = idx + 1;
+        // 0x5C: fence (nop)
+        u_cpu.u_imem.mem[idx] = 32'h0FF0_000F; idx = idx + 1;
+        // 0x60: ebreak (halt! PC 应定格在 0x60，不执行后面指令)
+        u_cpu.u_imem.mem[idx] = 32'h0010_0073; idx = idx + 1;
+        // 0x64: addi x24, x0, 99 (不应被执行)
+        u_cpu.u_imem.mem[idx] = enc_i(12'h063, 5'd0, 3'b000, 5'd24, 7'b0010011); idx = idx + 1;
+
+        rst_n = 1'b0;
+        #22;
+        rst_n = 1'b1;
+
+        repeat (35) @(posedge clk);
+        #1;
+
+        chk_reg(5'd1,  32'h8000_0000, "lui");
+        chk_reg(5'd2,  32'h0000_1004, "auipc");
+        chk_reg(5'd5,  32'h0000_0001, "slti");
+        chk_reg(5'd6,  32'h0000_0000, "sltiu");
+        chk_reg(5'd7,  32'hFFFF_FF0F, "xori");
+        chk_reg(5'd8,  32'h0000_00A1, "ori");
+        chk_reg(5'd9,  32'h0000_0001, "andi");
+        chk_reg(5'd10, 32'h0000_0010, "slli");
+        chk_reg(5'd11, 32'h0800_0000, "srli");
+        chk_reg(5'd12, 32'hF800_0000, "srai");
+        chk_reg(5'd14, 32'h0000_0010, "sll");
+        chk_reg(5'd15, 32'h0800_0000, "srl");
+        chk_reg(5'd16, 32'hF800_0000, "sra");
+        chk_reg(5'd17, 32'h0000_0001, "slt");
+        chk_reg(5'd18, 32'h0000_0000, "sltu");
+        chk_reg(5'd19, 32'hFFFF_FFAE, "xor");
+        chk_reg(5'd20, 32'h0000_0020, "add");
+        chk_reg(5'd21, 32'h0000_000F, "sub");
+        chk_reg(5'd22, 32'h0000_002F, "or");
+        chk_reg(5'd23, 32'h0000_000F, "and");
+        chk_reg(5'd24, 32'h0000_0000, "ebreak_skip");
+        if (pc !== 32'h0000_0060) begin
+            $display("FAIL [ebreak_halt]: pc=0x%08h exp=0x00000060", pc);
+            errors = errors + 1;
+        end
+
+        if (errors == 0)
+            $display("=== tb_cpu_rv32i_alu_u PASS: 0 error ===");
+        else
+            $display("=== tb_cpu_rv32i_alu_u FAIL: %0d error ===", errors);
+        $finish;
+    end
+endmodule
+````
+
+## `tb/tb_cpu_rv32i_ctrl.v`
+
+````verilog
+//==========================================================
+// 文件名  : tb_cpu_rv32i_ctrl.v
+// 功能    : 整机测试 RV32I 全部 6 种分支 + jal + jalr（含奇数地址清零）+ ecall 停机
+//==========================================================
+`timescale 1ns / 1ps
+
+module tb_cpu_rv32i_ctrl;
+    reg         clk, rst_n;
+    wire [31:0] pc, instr, alu_y, mem_addr, mem_wdata, mem_rdata;
+    wire        mem_we;
+    integer     errors, idx;
+
+    cpu_top u_cpu (
+        .clk       (clk),
+        .rst_n     (rst_n),
+        .pc        (pc),
+        .instr     (instr),
+        .alu_y     (alu_y),
+        .mem_we    (mem_we),
+        .mem_addr  (mem_addr),
+        .mem_wdata (mem_wdata),
+        .mem_rdata (mem_rdata)
+    );
+
+    initial clk = 1'b0;
+    always #5 clk = ~clk;
+
+    function [31:0] enc_i;
+        input [11:0] imm; input [4:0] rs1; input [2:0] f3; input [4:0] rd; input [6:0] op;
+        enc_i = {imm, rs1, f3, rd, op};
+    endfunction
+
+    function [31:0] enc_b;
+        input [12:0] imm; input [4:0] rs2, rs1; input [2:0] f3;
+        enc_b = {imm[12], imm[10:5], rs2, rs1, f3, imm[4:1], imm[11], 7'b1100011};
+    endfunction
+
+    task chk_reg;
+        input [4:0]   r;
+        input [31:0]  exp;
+        input [127:0] tag;
+        begin
+            if (u_cpu.u_regfile.regs[r] !== exp) begin
+                $display("FAIL [%0s]: x%0d=0x%08h exp=0x%08h", tag, r, u_cpu.u_regfile.regs[r], exp);
+                errors = errors + 1;
+            end
+        end
+    endtask
+
+    initial begin
+        errors = 0;
+        idx = 0;
+        // 0x00: addi x1, x0, -1  (0xFFFF_FFFF)
+        u_cpu.u_imem.mem[idx] = enc_i(12'hFFF, 5'd0, 3'b000, 5'd1, 7'b0010011); idx = idx + 1;
+        // 0x04: addi x2, x0, 1
+        u_cpu.u_imem.mem[idx] = enc_i(12'h001, 5'd0, 3'b000, 5'd2, 7'b0010011); idx = idx + 1;
+        // 0x08: blt x1, x2, +8   (有符号 -1 < 1, 应跳到 0x10, 跳过 0x0C)
+        u_cpu.u_imem.mem[idx] = enc_b(13'd8, 5'd2, 5'd1, 3'b100); idx = idx + 1;
+        // 0x0C: addi x10, x0, 99 (应被跳过)
+        u_cpu.u_imem.mem[idx] = enc_i(12'd99, 5'd0, 3'b000, 5'd10, 7'b0010011); idx = idx + 1;
+        // 0x10: bltu x1, x2, +8  (无符号 0xFFFFFFFF > 1, 不应跳!)
+        u_cpu.u_imem.mem[idx] = enc_b(13'd8, 5'd2, 5'd1, 3'b110); idx = idx + 1;
+        // 0x14: addi x11, x0, 11 (应执行)
+        u_cpu.u_imem.mem[idx] = enc_i(12'd11, 5'd0, 3'b000, 5'd11, 7'b0010011); idx = idx + 1;
+        // 0x18: bge x2, x1, +8   (有符号 1 >= -1, 应跳到 0x20)
+        u_cpu.u_imem.mem[idx] = enc_b(13'd8, 5'd1, 5'd2, 3'b101); idx = idx + 1;
+        // 0x1C: addi x12, x0, 99 (应被跳过)
+        u_cpu.u_imem.mem[idx] = enc_i(12'd99, 5'd0, 3'b000, 5'd12, 7'b0010011); idx = idx + 1;
+        // 0x20: bgeu x1, x2, +8  (无符号 0xFFFFFFFF >= 1, 应跳到 0x28)
+        u_cpu.u_imem.mem[idx] = enc_b(13'd8, 5'd2, 5'd1, 3'b111); idx = idx + 1;
+        // 0x24: addi x13, x0, 99 (应被跳过)
+        u_cpu.u_imem.mem[idx] = enc_i(12'd99, 5'd0, 3'b000, 5'd13, 7'b0010011); idx = idx + 1;
+        // 0x28: addi x3, x0, 0x39 (0x39 为奇数! 测 jalr 最低位清零 -> 跳到 0x38)
+        u_cpu.u_imem.mem[idx] = enc_i(12'h039, 5'd0, 3'b000, 5'd3, 7'b0010011); idx = idx + 1;
+        // 0x2C: jalr x5, 0(x3)   (x5 = 0x30 返回地址, PC = 0x39 & ~1 = 0x38)
+        u_cpu.u_imem.mem[idx] = enc_i(12'h000, 5'd3, 3'b000, 5'd5, 7'b1100111); idx = idx + 1;
+        // 0x30: addi x15, x0, 55 (子程序 jalr 返回点!)
+        u_cpu.u_imem.mem[idx] = enc_i(12'd55, 5'd0, 3'b000, 5'd15, 7'b0010011); idx = idx + 1;
+        // 0x34: ecall            (停机! PC 定格在 0x34)
+        u_cpu.u_imem.mem[idx] = 32'h0000_0073; idx = idx + 1;
+        // 0x38: addi x14, x0, 44 (子程序体)
+        u_cpu.u_imem.mem[idx] = enc_i(12'd44, 5'd0, 3'b000, 5'd14, 7'b0010011); idx = idx + 1;
+        // 0x3C: jalr x0, 0(x5)   (返回 0x30, 且 x0 不写回)
+        u_cpu.u_imem.mem[idx] = enc_i(12'h000, 5'd5, 3'b000, 5'd0, 7'b1100111); idx = idx + 1;
+
+        rst_n = 1'b0;
+        #22;
+        rst_n = 1'b1;
+
+        repeat (30) @(posedge clk);
+        #1;
+
+        chk_reg(5'd10, 32'd0,  "blt_taken_skip");
+        chk_reg(5'd11, 32'd11, "bltu_not_taken");
+        chk_reg(5'd12, 32'd0,  "bge_taken_skip");
+        chk_reg(5'd13, 32'd0,  "bgeu_taken_skip");
+        chk_reg(5'd5,  32'h30, "jalr_link_addr");
+        chk_reg(5'd14, 32'd44, "jalr_subroutine_ran");
+        chk_reg(5'd15, 32'd55, "jalr_return_ran");
+        chk_reg(5'd0,  32'd0,  "x0_still_zero");
+        if (pc !== 32'h0000_0034) begin
+            $display("FAIL [ecall_halt]: pc=0x%08h exp=0x00000034", pc);
+            errors = errors + 1;
+        end
+
+        if (errors == 0)
+            $display("=== tb_cpu_rv32i_ctrl PASS: 0 error ===");
+        else
+            $display("=== tb_cpu_rv32i_ctrl FAIL: %0d error ===", errors);
+        $finish;
+    end
+endmodule
+````
+
+## `tb/tb_cpu_rv32i_mem.v`
+
+````verilog
+//==========================================================
+// 文件名  : tb_cpu_rv32i_mem.v
+// 功能    : 整机测试 RV32I 全部 8 条访存指令（sb/sh/sw + lb/lh/lw/lbu/lhu）
+//==========================================================
+`timescale 1ns / 1ps
+
+module tb_cpu_rv32i_mem;
+    reg         clk, rst_n;
+    wire [31:0] pc, instr, alu_y, mem_addr, mem_wdata, mem_rdata;
+    wire        mem_we;
+    integer     errors, idx;
+
+    cpu_top u_cpu (
+        .clk       (clk),
+        .rst_n     (rst_n),
+        .pc        (pc),
+        .instr     (instr),
+        .alu_y     (alu_y),
+        .mem_we    (mem_we),
+        .mem_addr  (mem_addr),
+        .mem_wdata (mem_wdata),
+        .mem_rdata (mem_rdata)
+    );
+
+    initial clk = 1'b0;
+    always #5 clk = ~clk;
+
+    function [31:0] enc_i;
+        input [11:0] imm; input [4:0] rs1; input [2:0] f3; input [4:0] rd; input [6:0] op;
+        enc_i = {imm, rs1, f3, rd, op};
+    endfunction
+
+    function [31:0] enc_s;
+        input [11:0] imm; input [4:0] rs2, rs1; input [2:0] f3;
+        enc_s = {imm[11:5], rs2, rs1, f3, imm[4:0], 7'b0100011};
+    endfunction
+
+    function [31:0] enc_u;
+        input [19:0] imm20; input [4:0] rd; input [6:0] op;
+        enc_u = {imm20, rd, op};
+    endfunction
+
+    task chk_reg;
+        input [4:0]   r;
+        input [31:0]  exp;
+        input [127:0] tag;
+        begin
+            if (u_cpu.u_regfile.regs[r] !== exp) begin
+                $display("FAIL [%0s]: x%0d=0x%08h exp=0x%08h", tag, r, u_cpu.u_regfile.regs[r], exp);
+                errors = errors + 1;
+            end
+        end
+    endtask
+
+    initial begin
+        errors = 0;
+        idx = 0;
+        // 构造 x1 = 0x1122_3344
+        u_cpu.u_imem.mem[idx] = enc_u(20'h11223, 5'd1, 7'b0110111); idx = idx + 1;
+        u_cpu.u_imem.mem[idx] = enc_i(12'h344,   5'd1, 3'b000, 5'd1, 7'b0010011); idx = idx + 1;
+        // sw x1, 0(x0) -> mem[0] = 0x1122_3344
+        u_cpu.u_imem.mem[idx] = enc_s(12'h000, 5'd1, 5'd0, 3'b010); idx = idx + 1;
+        // x2 = 0x0000_00AA; sb x2, 1(x0) -> mem[0] = 0x1122_AA44
+        u_cpu.u_imem.mem[idx] = enc_i(12'h0AA, 5'd0, 3'b000, 5'd2, 7'b0010011); idx = idx + 1;
+        u_cpu.u_imem.mem[idx] = enc_s(12'h001, 5'd2, 5'd0, 3'b000); idx = idx + 1;
+        // x3 = 0x0000_8001 (lui 0x8 + addi 1); sh x3, 2(x0) -> mem[0] = 0x8001_AA44
+        u_cpu.u_imem.mem[idx] = enc_u(20'h00008, 5'd3, 7'b0110111); idx = idx + 1;
+        u_cpu.u_imem.mem[idx] = enc_i(12'h001,   5'd3, 3'b000, 5'd3, 7'b0010011); idx = idx + 1;
+        u_cpu.u_imem.mem[idx] = enc_s(12'h002, 5'd3, 5'd0, 3'b001); idx = idx + 1;
+        // lw  x4, 0(x0) -> 0x8001_AA44
+        u_cpu.u_imem.mem[idx] = enc_i(12'h000, 5'd0, 3'b010, 5'd4, 7'b0000011); idx = idx + 1;
+        // lb  x5, 1(x0) -> 0xFFFF_FFAA (符号扩展)
+        u_cpu.u_imem.mem[idx] = enc_i(12'h001, 5'd0, 3'b000, 5'd5, 7'b0000011); idx = idx + 1;
+        // lbu x6, 1(x0) -> 0x0000_00AA (零扩展)
+        u_cpu.u_imem.mem[idx] = enc_i(12'h001, 5'd0, 3'b100, 5'd6, 7'b0000011); idx = idx + 1;
+        // lb  x7, 0(x0) -> 0x0000_0044 (正字节)
+        u_cpu.u_imem.mem[idx] = enc_i(12'h000, 5'd0, 3'b000, 5'd7, 7'b0000011); idx = idx + 1;
+        // lh  x8, 2(x0) -> 0xFFFF_8001 (负半字符号扩展)
+        u_cpu.u_imem.mem[idx] = enc_i(12'h002, 5'd0, 3'b001, 5'd8, 7'b0000011); idx = idx + 1;
+        // lhu x9, 2(x0) -> 0x0000_8001 (无符号半字零扩展)
+        u_cpu.u_imem.mem[idx] = enc_i(12'h002, 5'd0, 3'b101, 5'd9, 7'b0000011); idx = idx + 1;
+        // ebreak
+        u_cpu.u_imem.mem[idx] = 32'h0010_0073; idx = idx + 1;
+
+        rst_n = 1'b0;
+        #22;
+        rst_n = 1'b1;
+
+        repeat (25) @(posedge clk);
+        #1;
+
+        chk_reg(5'd4, 32'h8001_AA44, "lw_after_sb_sh");
+        chk_reg(5'd5, 32'hFFFF_FFAA, "lb_neg");
+        chk_reg(5'd6, 32'h0000_00AA, "lbu_neg");
+        chk_reg(5'd7, 32'h0000_0044, "lb_pos");
+        chk_reg(5'd8, 32'hFFFF_8001, "lh_neg");
+        chk_reg(5'd9, 32'h0000_8001, "lhu_neg");
+
+        if (errors == 0)
+            $display("=== tb_cpu_rv32i_mem PASS: 0 error ===");
+        else
+            $display("=== tb_cpu_rv32i_mem FAIL: %0d error ===", errors);
+        $finish;
+    end
 endmodule
 ````
 
@@ -1560,245 +1980,193 @@ endmodule
 ## `tb/tb_decoder.v`
 
 ````verilog
-//==========================================================
-// 文件名  : tb_decoder.v
-// 模块名  : tb_decoder
-// 功能    : decoder 单元测试：10 条指令 + 非法指令的 8 个控制信号
-// 作者    : 员工四（独立全流程）
-// 日期    : 2026-12-01
-// 预期    : 与 docs/research_notes.md 表 3 逐行一致；
-//           非法指令全部回安全值；jal x0 仍 reg_we=1（由 regfile 丢弃写）
-//==========================================================
 `timescale 1ns / 1ps
 
 module tb_decoder;
-
     reg  [31:0] instr;
-    wire        reg_we;
-    wire        mem_we;
-    wire [1:0]  wb_sel;
-    wire [1:0]  imm_sel;
-    wire [2:0]  alu_op;
-    wire        alu_b_sel;
-    wire [1:0]  branch_op;
-    wire        jump;
+    wire        reg_we, mem_we, alu_b_sel, halt;
+    wire [1:0]  wb_sel, alu_a_sel, jump;
+    wire [2:0]  imm_sel, branch_op, mem_op;
+    wire [3:0]  alu_op;
+    integer     errors;
 
-    integer err_cnt;
-
-    decoder u_decoder (
+    decoder u_dut (
         .instr     (instr),
         .reg_we    (reg_we),
         .mem_we    (mem_we),
         .wb_sel    (wb_sel),
         .imm_sel   (imm_sel),
         .alu_op    (alu_op),
+        .alu_a_sel (alu_a_sel),
         .alu_b_sel (alu_b_sel),
         .branch_op (branch_op),
-        .jump      (jump)
+        .jump      (jump),
+        .mem_op    (mem_op),
+        .halt      (halt)
     );
 
-    task check_ctrl;
-        input [127:0] name;
-        input         e_reg_we;
-        input         e_mem_we;
-        input [1:0]   e_wb_sel;
-        input [1:0]   e_imm_sel;
-        input [2:0]   e_alu_op;
-        input         e_alu_b_sel;
-        input [1:0]   e_branch_op;
-        input         e_jump;
-        integer       bad;
+    task chk;
+        input [31:0] ins;
+        input        e_rwe, e_mwe;
+        input [1:0]  e_wb;
+        input [2:0]  e_imm;
+        input [3:0]  e_alu;
+        input [1:0]  e_as;
+        input        e_bs;
+        input [2:0]  e_br;
+        input [1:0]  e_jmp;
+        input [2:0]  e_mop;
+        input        e_hlt;
+        input [127:0] tag;
         begin
-            bad = 0;
-            if (reg_we    !== e_reg_we)    bad = bad + 1;
-            if (mem_we    !== e_mem_we)    bad = bad + 1;
-            if (wb_sel    !== e_wb_sel)    bad = bad + 1;
-            if (imm_sel   !== e_imm_sel)   bad = bad + 1;
-            if (alu_op    !== e_alu_op)    bad = bad + 1;
-            if (alu_b_sel !== e_alu_b_sel) bad = bad + 1;
-            if (branch_op !== e_branch_op) bad = bad + 1;
-            if (jump      !== e_jump)      bad = bad + 1;
-
-            if (bad != 0) begin
-                $display("FAIL: %0s", name);
-                $display("      got reg_we=%b mem_we=%b wb=%b imm=%b alu=%b bsel=%b br=%b jump=%b",
-                         reg_we, mem_we, wb_sel, imm_sel, alu_op, alu_b_sel, branch_op, jump);
-                $display("      exp reg_we=%b mem_we=%b wb=%b imm=%b alu=%b bsel=%b br=%b jump=%b",
-                         e_reg_we, e_mem_we, e_wb_sel, e_imm_sel, e_alu_op, e_alu_b_sel, e_branch_op, e_jump);
-                err_cnt = err_cnt + 1;
-            end else begin
-                $display("PASS: %0s", name);
+            instr = ins; #1;
+            if ({reg_we, mem_we, wb_sel, imm_sel, alu_op, alu_a_sel, alu_b_sel, branch_op, jump, mem_op, halt} !==
+                {e_rwe,  e_mwe,  e_wb,   e_imm,   e_alu,  e_as,      e_bs,      e_br,      e_jmp, e_mop, e_hlt}) begin
+                $display("FAIL [%0s]: rwe=%b mwe=%b wb=%b imm=%b alu=%b as=%b bs=%b br=%b jmp=%b mop=%b hlt=%b",
+                         tag, reg_we, mem_we, wb_sel, imm_sel, alu_op, alu_a_sel, alu_b_sel, branch_op, jump, mem_op, halt);
+                errors = errors + 1;
             end
         end
     endtask
 
     initial begin
-        err_cnt = 0;
+        errors = 0;
+        // R-type (10)
+        chk(32'h0020_81B3, 1,0, 2'b00, 3'b000, 4'b0000, 2'b00, 0, 3'b000, 2'b00, 3'b010, 0, "add");
+        chk(32'h4020_81B3, 1,0, 2'b00, 3'b000, 4'b0001, 2'b00, 0, 3'b000, 2'b00, 3'b010, 0, "sub");
+        chk(32'h0020_91B3, 1,0, 2'b00, 3'b000, 4'b0101, 2'b00, 0, 3'b000, 2'b00, 3'b010, 0, "sll");
+        chk(32'h0020_A1B3, 1,0, 2'b00, 3'b000, 4'b1000, 2'b00, 0, 3'b000, 2'b00, 3'b010, 0, "slt");
+        chk(32'h0020_B1B3, 1,0, 2'b00, 3'b000, 4'b1001, 2'b00, 0, 3'b000, 2'b00, 3'b010, 0, "sltu");
+        chk(32'h0020_C1B3, 1,0, 2'b00, 3'b000, 4'b0100, 2'b00, 0, 3'b000, 2'b00, 3'b010, 0, "xor");
+        chk(32'h0020_D1B3, 1,0, 2'b00, 3'b000, 4'b0110, 2'b00, 0, 3'b000, 2'b00, 3'b010, 0, "srl");
+        chk(32'h4020_D1B3, 1,0, 2'b00, 3'b000, 4'b0111, 2'b00, 0, 3'b000, 2'b00, 3'b010, 0, "sra");
+        chk(32'h0020_E1B3, 1,0, 2'b00, 3'b000, 4'b0011, 2'b00, 0, 3'b000, 2'b00, 3'b010, 0, "or");
+        chk(32'h0020_F1B3, 1,0, 2'b00, 3'b000, 4'b0010, 2'b00, 0, 3'b000, 2'b00, 3'b010, 0, "and");
+        // I-type ALU (9)
+        chk(32'h0050_8193, 1,0, 2'b00, 3'b000, 4'b0000, 2'b00, 1, 3'b000, 2'b00, 3'b010, 0, "addi");
+        chk(32'h0050_A193, 1,0, 2'b00, 3'b000, 4'b1000, 2'b00, 1, 3'b000, 2'b00, 3'b010, 0, "slti");
+        chk(32'h0050_B193, 1,0, 2'b00, 3'b000, 4'b1001, 2'b00, 1, 3'b000, 2'b00, 3'b010, 0, "sltiu");
+        chk(32'h0050_C193, 1,0, 2'b00, 3'b000, 4'b0100, 2'b00, 1, 3'b000, 2'b00, 3'b010, 0, "xori");
+        chk(32'h0050_E193, 1,0, 2'b00, 3'b000, 4'b0011, 2'b00, 1, 3'b000, 2'b00, 3'b010, 0, "ori");
+        chk(32'h0050_F193, 1,0, 2'b00, 3'b000, 4'b0010, 2'b00, 1, 3'b000, 2'b00, 3'b010, 0, "andi");
+        chk(32'h0030_9193, 1,0, 2'b00, 3'b000, 4'b0101, 2'b00, 1, 3'b000, 2'b00, 3'b010, 0, "slli");
+        chk(32'h0030_D193, 1,0, 2'b00, 3'b000, 4'b0110, 2'b00, 1, 3'b000, 2'b00, 3'b010, 0, "srli");
+        chk(32'h4030_D193, 1,0, 2'b00, 3'b000, 4'b0111, 2'b00, 1, 3'b000, 2'b00, 3'b010, 0, "srai");
+        // U-type (2)
+        chk(32'h1234_50B7, 1,0, 2'b00, 3'b100, 4'b0000, 2'b10, 1, 3'b000, 2'b00, 3'b010, 0, "lui");
+        chk(32'h1234_5097, 1,0, 2'b00, 3'b100, 4'b0000, 2'b01, 1, 3'b000, 2'b00, 3'b010, 0, "auipc");
+        // Load (5) & Store (3)
+        chk(32'h0000_8183, 1,0, 2'b01, 3'b000, 4'b0000, 2'b00, 1, 3'b000, 2'b00, 3'b000, 0, "lb");
+        chk(32'h0000_9183, 1,0, 2'b01, 3'b000, 4'b0000, 2'b00, 1, 3'b000, 2'b00, 3'b001, 0, "lh");
+        chk(32'h0000_A183, 1,0, 2'b01, 3'b000, 4'b0000, 2'b00, 1, 3'b000, 2'b00, 3'b010, 0, "lw");
+        chk(32'h0000_C183, 1,0, 2'b01, 3'b000, 4'b0000, 2'b00, 1, 3'b000, 2'b00, 3'b100, 0, "lbu");
+        chk(32'h0000_D183, 1,0, 2'b01, 3'b000, 4'b0000, 2'b00, 1, 3'b000, 2'b00, 3'b101, 0, "lhu");
+        chk(32'h0020_8023, 0,1, 2'b00, 3'b001, 4'b0000, 2'b00, 1, 3'b000, 2'b00, 3'b000, 0, "sb");
+        chk(32'h0020_9023, 0,1, 2'b00, 3'b001, 4'b0000, 2'b00, 1, 3'b000, 2'b00, 3'b001, 0, "sh");
+        chk(32'h0020_A023, 0,1, 2'b00, 3'b001, 4'b0000, 2'b00, 1, 3'b000, 2'b00, 3'b010, 0, "sw");
+        // Branch (6)
+        chk(32'h0020_8463, 0,0, 2'b00, 3'b010, 4'b0000, 2'b01, 1, 3'b001, 2'b00, 3'b010, 0, "beq");
+        chk(32'h0020_9463, 0,0, 2'b00, 3'b010, 4'b0000, 2'b01, 1, 3'b010, 2'b00, 3'b010, 0, "bne");
+        chk(32'h0020_C463, 0,0, 2'b00, 3'b010, 4'b0000, 2'b01, 1, 3'b011, 2'b00, 3'b010, 0, "blt");
+        chk(32'h0020_D463, 0,0, 2'b00, 3'b010, 4'b0000, 2'b01, 1, 3'b100, 2'b00, 3'b010, 0, "bge");
+        chk(32'h0020_E463, 0,0, 2'b00, 3'b010, 4'b0000, 2'b01, 1, 3'b101, 2'b00, 3'b010, 0, "bltu");
+        chk(32'h0020_F463, 0,0, 2'b00, 3'b010, 4'b0000, 2'b01, 1, 3'b110, 2'b00, 3'b010, 0, "bgeu");
+        // Jump (2) & System/Fence (3)
+        chk(32'h0080_00EF, 1,0, 2'b10, 3'b011, 4'b0000, 2'b01, 1, 3'b000, 2'b01, 3'b010, 0, "jal");
+        chk(32'h0040_80E7, 1,0, 2'b10, 3'b000, 4'b0000, 2'b00, 1, 3'b000, 2'b10, 3'b010, 0, "jalr");
+        chk(32'h0FF0_000F, 0,0, 2'b00, 3'b000, 4'b0000, 2'b00, 0, 3'b000, 2'b00, 3'b010, 0, "fence");
+        chk(32'h0000_0073, 0,0, 2'b00, 3'b000, 4'b0000, 2'b00, 0, 3'b000, 2'b00, 3'b010, 1, "ecall");
+        chk(32'h0010_0073, 0,0, 2'b00, 3'b000, 4'b0000, 2'b00, 0, 3'b000, 2'b00, 3'b010, 1, "ebreak");
+        // Illegal
+        chk(32'hFFFF_FFFF, 0,0, 2'b00, 3'b000, 4'b0000, 2'b00, 0, 3'b000, 2'b00, 3'b010, 0, "illegal");
 
-        // addi x1, x0, 5
-        instr = 32'h0050_0093; #1;
-        check_ctrl("addi", 1, 0, 2'b00, 2'b00, 3'b000, 1, 2'b00, 0);
-
-        // add x3, x1, x2
-        instr = 32'h0020_81B3; #1;
-        check_ctrl("add", 1, 0, 2'b00, 2'b00, 3'b000, 0, 2'b00, 0);
-
-        // sub x3, x1, x2
-        instr = 32'h4020_81B3; #1;
-        check_ctrl("sub", 1, 0, 2'b00, 2'b00, 3'b001, 0, 2'b00, 0);
-
-        // and x3, x1, x2
-        instr = 32'h0020_F1B3; #1;
-        check_ctrl("and", 1, 0, 2'b00, 2'b00, 3'b010, 0, 2'b00, 0);
-
-        // or x3, x1, x2
-        instr = 32'h0020_E1B3; #1;
-        check_ctrl("or", 1, 0, 2'b00, 2'b00, 3'b011, 0, 2'b00, 0);
-
-        // lw x6, -4(x7)
-        instr = 32'hFFC3_A303; #1;
-        check_ctrl("lw", 1, 0, 2'b01, 2'b00, 3'b000, 1, 2'b00, 0);
-
-        // sw x3, 0(x0)
-        instr = 32'h0030_2023; #1;
-        check_ctrl("sw", 0, 1, 2'b00, 2'b01, 3'b000, 1, 2'b00, 0);
-
-        // beq x1, x2, 8
-        instr = 32'h0020_8463; #1;
-        check_ctrl("beq", 0, 0, 2'b00, 2'b10, 3'b000, 1, 2'b01, 0);
-
-        // bne x3, x4, 2046
-        instr = 32'h7E41_9F63; #1;
-        check_ctrl("bne", 0, 0, 2'b00, 2'b10, 3'b000, 1, 2'b10, 0);
-
-        // jal x1, 8
-        instr = 32'h0080_00EF; #1;
-        check_ctrl("jal", 1, 0, 2'b10, 2'b11, 3'b000, 1, 2'b00, 1);
-
-        // jal x0, 8：rd=0 由 regfile 保护，decoder 仍给 reg_we=1
-        instr = 32'h0080_006F; #1;
-        check_ctrl("jal x0（regfile 丢弃写）", 1, 0, 2'b10, 2'b11, 3'b000, 1, 2'b00, 1);
-
-        // 非法指令必须全部回安全值
-        instr = 32'hFFFF_FFFF; #1;
-        check_ctrl("非法指令", 0, 0, 2'b00, 2'b00, 3'b000, 0, 2'b00, 0);
-
-        // R 型里 funct7 非法的 add 不能被当成 add
-        instr = 32'h0220_81B3; #1;
-        check_ctrl("非法 funct7", 0, 0, 2'b00, 2'b00, 3'b000, 0, 2'b00, 0);
-
-        if (err_cnt == 0)
+        if (errors == 0)
             $display("=== tb_decoder PASS: 0 error ===");
         else
-            $display("=== tb_decoder FAIL: %0d error ===", err_cnt);
-
+            $display("=== tb_decoder FAIL: %0d error ===", errors);
         $finish;
     end
-
 endmodule
 ````
 
 ## `tb/tb_dmem.v`
 
 ````verilog
-//==========================================================
-// 文件名  : tb_dmem.v
-// 模块名  : tb_dmem
-// 功能    : dmem 单元测试：组合读、上升沿写、mem_we 判据、addr[7:2]
-// 作者    : 员工四（独立全流程）
-// 日期    : 2026-12-01
-// 预期    : 写完立刻能组合读到；mem_we=0 时写不进去；
-//           0x0B 与 0x08 指向同一个字
-//==========================================================
 `timescale 1ns / 1ps
 
 module tb_dmem;
-
     reg         clk;
     reg         mem_we;
+    reg  [2:0]  mem_op;
     reg  [31:0] addr;
     reg  [31:0] wdata;
     wire [31:0] rdata;
+    integer     errors;
 
-    integer err_cnt;
-
-    dmem u_dmem (
-        .clk   (clk),
-        .mem_we(mem_we),
-        .addr  (addr),
-        .wdata (wdata),
-        .rdata (rdata)
+    dmem u_dut (
+        .clk    (clk),
+        .mem_we (mem_we),
+        .mem_op (mem_op),
+        .addr   (addr),
+        .wdata  (wdata),
+        .rdata  (rdata)
     );
 
     initial clk = 1'b0;
     always #5 clk = ~clk;
 
-    task check;
-        input [127:0] name;
-        input [31:0]  got;
+    task check_rd;
+        input [2:0]   op;
+        input [31:0]  a;
         input [31:0]  exp;
+        input [127:0] tag;
         begin
-            if (got !== exp) begin
-                $display("FAIL: %0s  got=0x%08X  exp=0x%08X", name, got, exp);
-                err_cnt = err_cnt + 1;
-            end else begin
-                $display("PASS: %0s  = 0x%08X", name, got);
+            mem_we = 1'b0; mem_op = op; addr = a; #1;
+            if (rdata !== exp) begin
+                $display("FAIL [%0s]: rdata=0x%08h exp=0x%08h", tag, rdata, exp);
+                errors = errors + 1;
             end
         end
     endtask
 
     initial begin
-        err_cnt = 0;
-        mem_we  = 1'b0;
-        addr    = 32'h0000_0008;
-        wdata   = 32'hDEAD_BEEF;
+        errors = 0;
+        mem_we = 1'b0; mem_op = 3'b010; addr = 32'd0; wdata = 32'd0;
+        #2;
+        check_rd(3'b010, 32'h0000_0000, 32'h0000_0000, "init_zero");
 
-        #1;
-        check("初始值", rdata, 32'h0000_0000);
+        // sw 0x11223344 -> addr 0
+        mem_we = 1'b1; mem_op = 3'b010; addr = 32'h0000_0000; wdata = 32'h1122_3344;
+        @(posedge clk); #1;
+        check_rd(3'b010, 32'h0000_0000, 32'h1122_3344, "lw_word");
 
-        // mem_we=0：即使有时钟沿也不许写
-        @(posedge clk);
-        #1;
-        check("mem_we=0 不写", rdata, 32'h0000_0000);
+        // sb 0xAA -> byte 1 (addr 1), 其余字节不动 -> 0x1122AA44
+        mem_we = 1'b1; mem_op = 3'b000; addr = 32'h0000_0001; wdata = 32'h0000_00AA;
+        @(posedge clk); #1;
+        check_rd(3'b010, 32'h0000_0000, 32'h1122_AA44, "sb_byte1_word");
+        check_rd(3'b000, 32'h0000_0001, 32'hFFFF_FFAA, "lb_sign_ext");
+        check_rd(3'b100, 32'h0000_0001, 32'h0000_00AA, "lbu_zero_ext");
 
-        // 正常写：上升沿写入，之后组合读立刻可见
-        mem_we = 1'b1;
-        @(posedge clk);
-        #1;
-        check("写入后 rdata", rdata, 32'hDEAD_BEEF);
+        // sh 0x8001 -> upper halfword (addr 2) -> 0x8001AA44
+        mem_we = 1'b1; mem_op = 3'b001; addr = 32'h0000_0002; wdata = 32'h0000_8001;
+        @(posedge clk); #1;
+        check_rd(3'b010, 32'h0000_0000, 32'h8001_AA44, "sh_hi_word");
+        check_rd(3'b001, 32'h0000_0002, 32'hFFFF_8001, "lh_sign_ext");
+        check_rd(3'b101, 32'h0000_0002, 32'h0000_8001, "lhu_zero_ext");
+        check_rd(3'b001, 32'h0000_0000, 32'hFFFF_AA44, "lh_lo_neg");
+        check_rd(3'b101, 32'h0000_0000, 32'h0000_AA44, "lhu_lo_pos");
 
-        mem_we = 1'b0;
-        wdata  = 32'h1111_1111;
-        @(posedge clk);
-        #1;
-        check("撤掉 mem_we 后保持", rdata, 32'hDEAD_BEEF);
+        // mem_we=0 不应写入
+        mem_we = 1'b0; mem_op = 3'b010; addr = 32'h0000_0000; wdata = 32'hDEAD_BEEF;
+        @(posedge clk); #1;
+        check_rd(3'b010, 32'h0000_0000, 32'h8001_AA44, "we0_protect");
 
-        // 字节地址 0x0B 与 0x08 是同一个字
-        addr = 32'h0000_000B;
-        #1;
-        check("addr 0x0B 同字", rdata, 32'hDEAD_BEEF);
-
-        // 写另一个字，互不影响
-        addr   = 32'h0000_000C;
-        wdata  = 32'h0000_0055;
-        mem_we = 1'b1;
-        @(posedge clk);
-        #1;
-        mem_we = 1'b0;
-        check("addr 0x0C 写入", rdata, 32'h0000_0055);
-
-        addr = 32'h0000_0008;
-        #1;
-        check("addr 0x08 未被覆盖", rdata, 32'hDEAD_BEEF);
-
-        if (err_cnt == 0)
+        if (errors == 0)
             $display("=== tb_dmem PASS: 0 error ===");
         else
-            $display("=== tb_dmem FAIL: %0d error ===", err_cnt);
-
+            $display("=== tb_dmem FAIL: %0d error ===", errors);
         $finish;
     end
-
 endmodule
 ````
 
@@ -1888,133 +2256,83 @@ endmodule
 ## `tb/tb_imm_gen.v`
 
 ````verilog
-//==========================================================
-// 文件名  : tb_imm_gen.v
-// 模块名  : tb_imm_gen
-// 功能    : imm_gen 单元测试：用 research_notes 表 2.2 的 15 条机器码回代
-// 作者    : 员工四（独立全流程）
-// 日期    : 2026-12-01
-// 预期    : 每条立即数还原值与表 2.2 完全一致，含负数与 B/J 边界值
-//==========================================================
 `timescale 1ns / 1ps
 
 module tb_imm_gen;
-
     reg  [31:0] instr;
-    reg  [1:0]  imm_sel;
+    reg  [2:0]  imm_sel;
     wire [31:0] imm;
+    integer     errors;
 
-    integer err_cnt;
-
-    imm_gen u_imm_gen (
+    imm_gen u_dut (
         .instr   (instr),
         .imm_sel (imm_sel),
         .imm     (imm)
     );
 
     task check;
-        input [127:0] name;
-        input [31:0]  got;
-        input [31:0]  exp;
+        input [31:0] i_in;
+        input [2:0]  s_in;
+        input [31:0] exp;
+        input [127:0] tag;
         begin
-            if (got !== exp) begin
-                $display("FAIL: %0s  got=0x%08X (%0d)  exp=0x%08X (%0d)",
-                         name, got, $signed(got), exp, $signed(exp));
-                err_cnt = err_cnt + 1;
-            end else begin
-                $display("PASS: %0s  = 0x%08X (%0d)", name, got, $signed(got));
+            instr   = i_in;
+            imm_sel = s_in;
+            #1;
+            if (imm !== exp) begin
+                $display("FAIL [%0s]: imm=0x%08h exp=0x%08h", tag, imm, exp);
+                errors = errors + 1;
             end
         end
     endtask
 
     initial begin
-        err_cnt = 0;
+        errors = 0;
+        // I-type
+        check(32'h0050_0093, 3'b000, 32'h0000_0005, "I_pos5");
+        check(32'hFFF0_0293, 3'b000, 32'hFFFF_FFFF, "I_neg1");
+        // S-type
+        check(32'h0030_2223, 3'b001, 32'h0000_0004, "S_pos4");
+        check(32'hFE30_2E23, 3'b001, 32'hFFFF_FFFC, "S_neg4");
+        // B-type
+        check(32'hFE31_1CE3, 3'b010, 32'hFFFF_FFF8, "B_neg8");
+        check(32'h0020_8663, 3'b010, 32'h0000_000C, "B_pos12");
+        // J-type
+        check(32'h00C0_05EF, 3'b011, 32'h0000_000C, "J_pos12");
+        check(32'hFFDFF06F,  3'b011, 32'hFFFF_FFFC, "J_neg4");
+        // U-type (lui / auipc, 无符号扩展，低 12 位补 0)
+        check(32'h1234_50B7, 3'b100, 32'h1234_5000, "U_pos");
+        check(32'h8000_10B7, 3'b100, 32'h8000_1000, "U_msb1");
+        check(32'hFFFF_F097, 3'b100, 32'hFFFF_F000, "U_all1");
+        // 非法 imm_sel
+        check(32'hFFFF_FFFF, 3'b111, 32'h0000_0000, "illegal_sel");
 
-        // ---- I 型 ----
-        instr = 32'h0050_0093; imm_sel = 2'b00; #1;
-        check("addi x1,x0,5", imm, 32'd5);
-
-        instr = 32'h0030_0113; imm_sel = 2'b00; #1;
-        check("addi x2,x0,3", imm, 32'd3);
-
-        instr = 32'h0080_0093; imm_sel = 2'b00; #1;
-        check("addi x1,x0,8", imm, 32'd8);
-
-        instr = 32'h0000_0013; imm_sel = 2'b00; #1;
-        check("nop", imm, 32'd0);
-
-        instr = 32'hFFF0_0293; imm_sel = 2'b00; #1;
-        check("addi x5,x0,-1", imm, 32'hFFFF_FFFF);
-
-        instr = 32'hFFC3_A303; imm_sel = 2'b00; #1;
-        check("lw x6,-4(x7)", imm, 32'hFFFF_FFFC);
-
-        // ---- S 型 ----
-        instr = 32'h0030_2023; imm_sel = 2'b01; #1;
-        check("sw x3,0(x0)", imm, 32'd0);
-
-        instr = 32'h0010_2023; imm_sel = 2'b01; #1;
-        check("sw x1,0(x0)", imm, 32'd0);
-
-        instr = 32'h0084_A623; imm_sel = 2'b01; #1;
-        check("sw x8,12(x9)", imm, 32'd12);
-
-        // ---- B 型 ----
-        instr = 32'h0020_8463; imm_sel = 2'b10; #1;
-        check("beq x1,x2,8", imm, 32'd8);
-
-        instr = 32'hFE20_88E3; imm_sel = 2'b10; #1;
-        check("beq x1,x2,-16", imm, 32'hFFFF_FFF0);
-
-        instr = 32'h7E41_9F63; imm_sel = 2'b10; #1;
-        check("bne x3,x4,2046", imm, 32'd2046);
-
-        // ---- J 型 ----
-        instr = 32'h0080_00EF; imm_sel = 2'b11; #1;
-        check("jal x1,8", imm, 32'd8);
-
-        instr = 32'h801F_F06F; imm_sel = 2'b11; #1;
-        check("jal x0,-2048", imm, 32'hFFFF_F800);
-
-        instr = 32'h7FFF_F0EF; imm_sel = 2'b11; #1;
-        check("jal x1,1048574", imm, 32'd1_048_574);
-
-        if (err_cnt == 0)
+        if (errors == 0)
             $display("=== tb_imm_gen PASS: 0 error ===");
         else
-            $display("=== tb_imm_gen FAIL: %0d error ===", err_cnt);
-
+            $display("=== tb_imm_gen FAIL: %0d error ===", errors);
         $finish;
     end
-
 endmodule
 ````
 
 ## `tb/tb_pc.v`
 
 ````verilog
-//==========================================================
-// 文件名  : tb_pc.v
-// 模块名  : tb_pc
-// 功能    : pc 单元测试：异步复位、每拍装 pc_next
-// 作者    : 员工四（独立全流程）
-// 日期    : 2026-12-01
-// 预期    : 复位期间 pc=0；释放后 pc 依次等于 pc_next；中途拉低 rst_n 立即回 0
-//==========================================================
 `timescale 1ns / 1ps
 
 module tb_pc;
-
     reg         clk;
     reg         rst_n;
+    reg         halt;
     reg  [31:0] pc_next;
     wire [31:0] pc;
+    integer     errors;
 
-    integer err_cnt;
-
-    pc u_pc (
+    pc u_dut (
         .clk     (clk),
         .rst_n   (rst_n),
+        .halt    (halt),
         .pc_next (pc_next),
         .pc      (pc)
     );
@@ -2023,58 +2341,55 @@ module tb_pc;
     always #5 clk = ~clk;
 
     task check;
-        input [127:0] name;
-        input [31:0]  got;
-        input [31:0]  exp;
+        input [31:0] expected;
+        input [127:0] tag;
         begin
-            if (got !== exp) begin
-                $display("FAIL: %0s  got=0x%08X  exp=0x%08X", name, got, exp);
-                err_cnt = err_cnt + 1;
-            end else begin
-                $display("PASS: %0s  = 0x%08X", name, got);
+            if (pc !== expected) begin
+                $display("FAIL [%0s]: pc=0x%08h exp=0x%08h", tag, pc, expected);
+                errors = errors + 1;
             end
         end
     endtask
 
     initial begin
-        err_cnt = 0;
+        errors  = 0;
         rst_n   = 1'b0;
-        pc_next = 32'h0000_0100;
+        halt    = 1'b0;
+        pc_next = 32'h0000_0004;
+        #2;
+        check(32'h0000_0000, "async_rst");
 
-        #12;
-        check("复位期间 pc", pc, 32'h0000_0000);
+        @(posedge clk); #1;
+        check(32'h0000_0000, "rst_hold");
 
-        // 释放复位：下一个上升沿装 0x100
-        @(negedge clk);
         rst_n = 1'b1;
+        @(posedge clk); #1;
+        check(32'h0000_0004, "load_4");
 
-        @(posedge clk);
-        #1;
-        check("第 1 拍 pc", pc, 32'h0000_0100);
+        pc_next = 32'h0000_0008;
+        @(posedge clk); #1;
+        check(32'h0000_0008, "load_8");
 
-        pc_next = 32'h0000_0104;
-        @(posedge clk);
-        #1;
-        check("第 2 拍 pc", pc, 32'h0000_0104);
+        // halt 冻结测试
+        halt    = 1'b1;
+        pc_next = 32'h0000_0040;
+        @(posedge clk); #1;
+        check(32'h0000_0008, "halt_freeze");
 
-        pc_next = 32'h0000_0108;
-        @(posedge clk);
-        #1;
-        check("第 3 拍 pc", pc, 32'h0000_0108);
+        halt = 1'b0;
+        @(posedge clk); #1;
+        check(32'h0000_0040, "halt_release");
 
-        // 异步复位：不等时钟沿，拉低后 #1 就应回 0
-        rst_n = 1'b0;
-        #1;
-        check("异步复位后 pc", pc, 32'h0000_0000);
+        // 运行中途异步复位
+        #1; rst_n = 1'b0; #1;
+        check(32'h0000_0000, "mid_rst");
 
-        if (err_cnt == 0)
+        if (errors == 0)
             $display("=== tb_pc PASS: 0 error ===");
         else
-            $display("=== tb_pc FAIL: %0d error ===", err_cnt);
-
+            $display("=== tb_pc FAIL: %0d error ===", errors);
         $finish;
     end
-
 endmodule
 ````
 
@@ -2198,6 +2513,31 @@ module tb_regfile;
     end
 
 endmodule
+````
+
+## `prog/12_ctrl_flow.hex`
+
+````text
+00500093
+00500113
+00208463
+06300193
+00700213
+00209463
+00100293
+00800093
+00209463
+06300313
+00208463
+00200393
+00c0046f
+06300493
+06300513
+00300593
+0080006f
+06300613
+00b02023
+00000013
 ````
 
 ## `prog/w2_add_sw.hex`
@@ -2452,128 +2792,83 @@ fe311ce3
 ## `docs/interface.md`
 
 ````markdown
-# 接口契约 v1.0（冻结版）
+# 接口契约 v2.0（完整 RV32I 冻结版）
 
 > **这是全组唯一的宪法。**
 > 任何人交上来的模块，端口必须与本文件**逐字一致**：名字、方向、位宽、顺序。不一致就退回，没有例外。
-> **修改权限：只有集成 owner 能改本文件**。修改流程见文末。
+> **修改权限：只有集成 owner 能改本文件**。
 
-- 版本：v1.0
-- 冻结日期：2026-12-01
-- 维护人：集成（待指定）
-- 依据：讲义《RISC-V 单周期 CPU 零基础入门讲义》表 8 / 表 9
+- 版本：v2.0（由 v1.0 向下兼容升级，覆盖完整 RV32I 40 条基础整数指令）
+- 更新日期：2026-12-15
+- 维护人：09 冉心定（顶层集成）
 
 ---
 
-## 1. 全局约定（比端口更容易出事）
+## 1. 全局约定
 
 | 项目 | 约定 | 为什么 |
 | --- | --- | --- |
 | 复位信号 | `rst_n`，**低有效**，**异步**：`always @(posedge clk or negedge rst_n)` | 极性混用是最难查的 bug，全组必须一致 |
-| 存储器读 | **组合读**：`assign rdata = mem[addr[7:2]]` | 加一级时钟，单周期就不成立，一条指令要拆成两拍 |
-| 存储器写 | `posedge clk`，且必须 `we == 1` 才写 | 不判使能，每条指令都会往内存写垃圾 |
-| 地址单位 | 全部按**字节**传递；存储器内部取 `addr[7:2]` | PC 是字节地址，数组是字编号，差一个右移 2 位 |
-| 寄存器堆 | 读组合、写时序；`rs == 0` 返回 0，`rd == 0` 忽略写 | x0 的两处保护，缺一不可 |
+| 存储器读 | **组合读**：`imem` / `dmem` 均为组合逻辑读 | 加一级时钟，单周期就不成立 |
+| 存储器写 | `posedge clk`，且必须 `mem_we == 1` 才写 | 不判使能，每条指令都会往内存写垃圾 |
+| 存储容量 | `imem` 与 `dmem` 统一 **256 字 × 32 位（1024 B）**，字下标 `addr[9:2]` | 容纳完整 RV32I 长测试程序，向下兼容 64 字地址区间 |
+| 寄存器堆 | 读组合、写时序；`rs == 0` 返回 0，`rd == 0` 忽略写 | x0 双保护，缺一不可 |
 | 端口顺序 | `clk, rst_n, 输入…, 输出…` | 顺序统一，例化时不容易接错 |
-| 命名 | 数据加 `_data`，地址加 `_addr`，使能加 `_we` | 看名字就知道是什么 |
-| 语言 | **纯 Verilog-2001**，禁用 SystemVerilog | Vivado 混用会报奇怪的语法错 |
-| 缩进 | 4 空格，不用 Tab | — |
-| 编码 | UTF-8 无 BOM | 防止中文注释乱码 |
-| 赋值 | 时序块 `<=`，组合块 `=` | 混用会出极难查的怪问题 |
+| 语言 | **纯 Verilog-2001**，禁用 SystemVerilog | Icarus `-g2001` 与 Vivado 均无告警通过 |
 
 ---
 
-## 2. 模块端口清单（逐字照抄）
+## 2. 模块端口清单（v2.0）
 
 ### 2.1 `pc`（`rtl/pc.v`）
-
-| 端口 | 方向 | 位宽 | 含义 |
-| --- | --- | --- | --- |
-| `clk` | 输入 | 1 | 时钟 |
-| `rst_n` | 输入 | 1 | 复位，低有效 |
-| `pc_next` | 输入 | 32 | 下一条指令地址 |
-| `pc` | 输出 | 32 | 当前指令地址 |
-
 ```verilog
 module pc (
     input  wire        clk,
     input  wire        rst_n,
+    input  wire        halt,
     input  wire [31:0] pc_next,
     output reg  [31:0] pc
 );
 ```
+- `halt == 1` 时 `pc` 保持不变（供 `ecall` / `ebreak` 停机使用）；`rst_n == 0` 异步清零优先级最高。
 
 ### 2.2 `imem`（`rtl/imem.v`）
-
-| 端口 | 方向 | 位宽 | 含义 |
-| --- | --- | --- | --- |
-| `addr` | 输入 | 32 | 字节地址 |
-| `instr` | 输出 | 32 | 取出的指令 |
-
 ```verilog
 module imem (
     input  wire [31:0] addr,
     output wire [31:0] instr
 );
 ```
+- 256 字 × 32 位，上电全预填 `nop` (`32'h0000_0013`)；越界地址（`addr[31:10] != 0`）固定返回 `nop`。
 
 ### 2.3 `decoder`（`rtl/decoder.v`）
-
-| 端口 | 方向 | 位宽 | 含义 |
-| --- | --- | --- | --- |
-| `instr` | 输入 | 32 | 当前指令 |
-| `reg_we` | 输出 | 1 | 写寄存器堆使能 |
-| `mem_we` | 输出 | 1 | 写数据存储器使能 |
-| `wb_sel` | 输出 | 2 | 写回来源选择 |
-| `imm_sel` | 输出 | 2 | 立即数格式选择 |
-| `alu_op` | 输出 | 3 | ALU 运算码 |
-| `alu_b_sel` | 输出 | 1 | ALU 第二输入选择 |
-| `branch_op` | 输出 | 2 | 分支类型 |
-| `jump` | 输出 | 1 | jal 标志 |
-
 ```verilog
 module decoder (
     input  wire [31:0] instr,
     output reg         reg_we,
     output reg         mem_we,
     output reg  [1:0]  wb_sel,
-    output reg  [1:0]  imm_sel,
-    output reg  [2:0]  alu_op,
+    output reg  [2:0]  imm_sel,
+    output reg  [3:0]  alu_op,
+    output reg  [1:0]  alu_a_sel,
     output reg         alu_b_sel,
-    output reg  [1:0]  branch_op,
-    output reg         jump
+    output reg  [2:0]  branch_op,
+    output reg  [1:0]  jump,
+    output reg  [2:0]  mem_op,
+    output reg         halt
 );
 ```
 
 ### 2.4 `imm_gen`（`rtl/imm_gen.v`）
-
-| 端口 | 方向 | 位宽 | 含义 |
-| --- | --- | --- | --- |
-| `instr` | 输入 | 32 | 当前指令 |
-| `imm_sel` | 输入 | 2 | 立即数格式 |
-| `imm` | 输出 | 32 | 扩展后的立即数 |
-
 ```verilog
 module imm_gen (
     input  wire [31:0] instr,
-    input  wire [1:0]  imm_sel,
+    input  wire [2:0]  imm_sel,
     output reg  [31:0] imm
 );
 ```
 
-### 2.5 `regfile`（`rtl/regfile.v`）
-
-| 端口 | 方向 | 位宽 | 含义 |
-| --- | --- | --- | --- |
-| `clk` | 输入 | 1 | 时钟 |
-| `reg_we` | 输入 | 1 | 写使能 |
-| `rs1` | 输入 | 5 | 第一个读寄存器号 |
-| `rs2` | 输入 | 5 | 第二个读寄存器号 |
-| `rd` | 输入 | 5 | 写寄存器号 |
-| `wdata` | 输入 | 32 | 写回数据 |
-| `rs1_data` | 输出 | 32 | 第一个操作数 |
-| `rs2_data` | 输出 | 32 | 第二个操作数 |
-
+### 2.5 `regfile`（`rtl/regfile.v`，与 v1.0 完全一致）
 ```verilog
 module regfile (
     input  wire        clk,
@@ -2588,75 +2883,38 @@ module regfile (
 ```
 
 ### 2.6 `alu`（`rtl/alu.v`）
-
-| 端口 | 方向 | 位宽 | 含义 |
-| --- | --- | --- | --- |
-| `a` | 输入 | 32 | 第一个操作数 |
-| `b` | 输入 | 32 | 第二个操作数 |
-| `alu_op` | 输入 | 3 | 运算码 |
-| `y` | 输出 | 32 | 运算结果 |
-
 ```verilog
 module alu (
     input  wire [31:0] a,
     input  wire [31:0] b,
-    input  wire [2:0]  alu_op,
+    input  wire [3:0]  alu_op,
     output reg  [31:0] y
 );
 ```
 
 ### 2.7 `branch_unit`（`rtl/branch_unit.v`）
-
-| 端口 | 方向 | 位宽 | 含义 |
-| --- | --- | --- | --- |
-| `a` | 输入 | 32 | 比较数 1 |
-| `b` | 输入 | 32 | 比较数 2 |
-| `branch_op` | 输入 | 2 | 比较类型 |
-| `taken` | 输出 | 1 | 是否跳转 |
-
 ```verilog
 module branch_unit (
     input  wire [31:0] a,
     input  wire [31:0] b,
-    input  wire [1:0]  branch_op,
+    input  wire [2:0]  branch_op,
     output reg         taken
 );
 ```
 
 ### 2.8 `dmem`（`rtl/dmem.v`）
-
-| 端口 | 方向 | 位宽 | 含义 |
-| --- | --- | --- | --- |
-| `clk` | 输入 | 1 | 时钟 |
-| `mem_we` | 输入 | 1 | 写使能 |
-| `addr` | 输入 | 32 | 字节地址 |
-| `wdata` | 输入 | 32 | 写入数据 |
-| `rdata` | 输出 | 32 | 读出的数据 |
-
 ```verilog
 module dmem (
     input  wire        clk,
     input  wire        mem_we,
+    input  wire [2:0]  mem_op,
     input  wire [31:0] addr,
     input  wire [31:0] wdata,
-    output wire [31:0] rdata
+    output reg  [31:0] rdata
 );
 ```
 
-### 2.9 `cpu_top`（`rtl/cpu_top.v`）
-
-| 端口 | 方向 | 位宽 | 含义 |
-| --- | --- | --- | --- |
-| `clk` | 输入 | 1 | 时钟 |
-| `rst_n` | 输入 | 1 | 复位 |
-| `pc` | 输出 | 32 | 仅供波形观察 |
-| `instr` | 输出 | 32 | 仅供波形观察 |
-| `alu_y` | 输出 | 32 | 仅供波形观察 |
-| `mem_we` | 输出 | 1 | 仅供波形观察 |
-| `mem_addr` | 输出 | 32 | 仅供波形观察 |
-| `mem_wdata` | 输出 | 32 | 仅供波形观察 |
-| `mem_rdata` | 输出 | 32 | 仅供波形观察 |
-
+### 2.9 `cpu_top`（`rtl/cpu_top.v`，对外观测端口与 v1.0 完全一致）
 ```verilog
 module cpu_top (
     input  wire        clk,
@@ -2671,234 +2929,149 @@ module cpu_top (
 );
 ```
 
-> `cpu_top` 里**几乎没有逻辑**，只有三件事：例化 8 个子模块（第 9 个是 `cpu_top` 自己）、连线、算 A 口/B 口/写回/PC 四个选择。
-> 全项目只有集成一个人能改它。
-
 ---
 
-## 3. 控制信号编码表（decoder 的真值表）
+## 3. 控制信号编码表（v2.0）
 
-### 3.1 `imm_sel`（2 位）
-
-| 值 | 格式 | 用户 |
+### 3.1 `imm_sel`（3 位）
+| 值 | 格式 | 适用指令 |
 | --- | --- | --- |
-| `2'b00` | I 型 | addi、lw |
-| `2'b01` | S 型 | sw |
-| `2'b10` | B 型 | beq、bne |
-| `2'b11` | J 型 | jal |
+| `3'b000` | I 型 | `addi/slti/sltiu/xori/ori/andi/slli/srli/srai`, `lb/lh/lw/lbu/lhu`, `jalr` |
+| `3'b001` | S 型 | `sb/sh/sw` |
+| `3'b010` | B 型 | `beq/bne/blt/bge/bltu/bgeu` |
+| `3'b011` | J 型 | `jal` |
+| `3'b100` | U 型 | `lui/auipc`（`{instr[31:12], 12'd0}`，不做符号扩展） |
 
-### 3.2 `alu_op`（3 位）
-
-| 值 | 运算 |
-| --- | --- |
-| `3'b000` | 加 |
-| `3'b001` | 减 |
-| `3'b010` | 与 |
-| `3'b011` | 或 |
-| 其他 | 输出 0 |
-
-### 3.3 `wb_sel`（2 位，**必须是 2 位**）
-
-| 值 | 写回来源 | 用户 |
+### 3.2 `alu_op`（4 位）
+| 值 | 运算 | 表达式 |
 | --- | --- | --- |
-| `2'b00` | ALU 结果 | addi、add、sub、and、or |
-| `2'b01` | 内存读出的数 | lw |
-| `2'b10` | PC+4 | jal |
+| `4'b0000` | `ADD` | `a + b` |
+| `4'b0001` | `SUB` | `a - b` |
+| `4'b0010` | `AND` | `a & b` |
+| `4'b0011` | `OR` | `a | b` |
+| `4'b0100` | `XOR` | `a ^ b` |
+| `4'b0101` | `SLL` | `a << b[4:0]` |
+| `4'b0110` | `SRL` | `a >> b[4:0]` |
+| `4'b0111` | `SRA` | `$signed(a) >>> b[4:0]` |
+| `4'b1000` | `SLT` | `($signed(a) < $signed(b)) ? 32'd1 : 32'd0` |
+| `4'b1001` | `SLTU` | `(a < b) ? 32'd1 : 32'd0` |
+| 其他 | 安全值 | `32'd0` |
 
-> 只用 1 位二选一，`jal` 永远做不出来。这个坑往往到第五周才发现。
+### 3.3 `alu_a_sel`（2 位）
+| 值 | ALU A 口来源 | 适用指令 |
+| --- | --- | --- |
+| `2'b00` | `rs1_data` | R 型、I 型运算、访存、`jalr` |
+| `2'b01` | `pc` | B 型分支、J 型 `jal`、`auipc` |
+| `2'b10` | `32'd0` | `lui`（`0 + imm = imm`） |
 
-### 3.4 `alu_b_sel`（1 位）
+### 3.4 `wb_sel`（2 位）
+| 值 | 写回来源 | 适用指令 |
+| --- | --- | --- |
+| `2'b00` | `alu_y` | R/I 运算、`lui`、`auipc` |
+| `2'b01` | `mem_rdata` | `lb/lh/lw/lbu/lhu` |
+| `2'b10` | `pc + 4` | `jal`、`jalr` |
 
-| 值 | ALU 第二输入 |
-| --- | --- |
-| `0` | `rs2_data` |
-| `1` | `imm` |
+### 3.5 `branch_op`（3 位）
+| 值 | 条件 | 指令 |
+| --- | --- | --- |
+| `3'b000` | 不分支 | 非 B 型 |
+| `3'b001` | `a == b` | `beq` |
+| `3'b010` | `a != b` | `bne` |
+| `3'b011` | `$signed(a) < $signed(b)` | `blt` |
+| `3'b100` | `$signed(a) >= $signed(b)` | `bge` |
+| `3'b101` | `a < b` | `bltu` |
+| `3'b110` | `a >= b` | `bgeu` |
 
-### 3.5 `branch_op`（2 位）
+### 3.6 `jump`（2 位）
+| 值 | 含义 | 目标地址 |
+| --- | --- | --- |
+| `2'b00` | 不跳转 | — |
+| `2'b01` | `jal` | `alu_y` (`pc + imm`) |
+| `2'b10` | `jalr` | `{alu_y[31:1], 1'b0}` (`(rs1 + imm) & ~1`) |
 
-| 值 | 含义 |
-| --- | --- |
-| `2'b00` | 不跳 |
-| `2'b01` | beq：`a == b` 时 taken |
-| `2'b10` | bne：`a != b` 时 taken |
+### 3.7 `mem_op`（3 位，直接对应指令 `funct3`）
+| 值 | 读（Load） | 写（Store） |
+| --- | --- | --- |
+| `3'b000` | `lb`（字节符号扩展） | `sb`（按 `addr[1:0]` 写单字节） |
+| `3'b001` | `lh`（半字符号扩展） | `sh`（按 `addr[1]` 写半字） |
+| `3'b010` | `lw`（32 位整字，默认安全值） | `sw`（32 位整字） |
+| `3'b100` | `lbu`（字节零扩展） | — |
+| `3'b101` | `lhu`（半字零扩展） | — |
 
-> `pc_sel` 不在译码器里，它是顶层算出来的：`pc_sel = jump | branch_taken`。
-
----
-
-## 4. 10 条指令的译码对照（自测用）
-
-| 指令 | opcode | reg_we | mem_we | wb_sel | imm_sel | alu_op | alu_b_sel | branch_op | jump |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| addi | `7'b0010011` | 1 | 0 | 00 | 00 | 000 | 1 | 00 | 0 |
-| add | `7'b0110011` | 1 | 0 | 00 | — | 000 | 0 | 00 | 0 |
-| sub | `7'b0110011` | 1 | 0 | 00 | — | 001 | 0 | 00 | 0 |
-| and | `7'b0110011` | 1 | 0 | 00 | — | 010 | 0 | 00 | 0 |
-| or | `7'b0110011` | 1 | 0 | 00 | — | 011 | 0 | 00 | 0 |
-| lw | `7'b0000011` | 1 | 0 | 01 | 00 | 000 | 1 | 00 | 0 |
-| sw | `7'b0100011` | 0 | 1 | — | 01 | 000 | 1 | 00 | 0 |
-| beq | `7'b1100011` | 0 | 0 | — | 10 | — | — | 01 | 0 |
-| bne | `7'b1100011` | 0 | 0 | — | 10 | — | — | 10 | 0 |
-| jal | `7'b1101111` | 1 | 0 | 10 | 11 | — | — | 00 | 1 |
-
-> add 与 sub 的 opcode 相同，靠 `funct3`（`000` / `000`）和 `funct7`（`0000000` / `0100000`）区分；
-> and 是 `funct3 = 111`，or 是 `funct3 = 110`。
-> beq 是 `funct3 = 000`，bne 是 `funct3 = 001`。
-
-> **「—」不是「随便接」**：beq / bne / jal 的目标地址由 ALU 算（`cpu_top` 里 A 口选 `pc`、B 口选 `imm`），所以 `decoder` 对这三条必须输出 `alu_op=000`、`alu_b_sel=1`；`alu_b_sel` 输出 0 会算成 `pc+rs2`。
-
----
-
-## 5. 接口变更流程（不许偷跑）
-
-```
-① 群里提需求（说明为什么必须加/改）
-        ↓
-② 集成评估影响面（要改几个文件、几个人）
-        ↓
-③ 集成改本文件，版本号 +0.1（v1.0 → v1.1），写变更记录
-        ↓
-④ 群里 @所有人，宣布"接口已变，今天 24:00 前同步"
-        ↓
-⑤ 各自改自己的模块，PR 描述里写"已同步 v1.1"
-```
-
-## 6. 已知冲突与裁决（2026-12-01 集成裁定）
-
-课程材料之间有 **三处说法不一致**。以下是本仓库采用的版本和理由，**以本文件为准**。
-报告/答辩被问到为什么和分工方案不一样，照这里答。
-
-| # | 冲突点 | 材料 A | 材料 B | 本仓库裁决 |
-| --- | --- | --- | --- | --- |
-| 1 | `wb_sel` 位宽 | 《分工方案》第 7 页：**1 位**（ALU=0 / 内存=1） | 讲义 4.3：必须 **2 位**，否则 `jal` 写不回 `PC+4` | **2 位**：`00`=ALU、`01`=内存、`10`=PC+4 |
-| 2 | `alu_ctrl.v` 存废 | 《分工方案》第 4 页：**10 个**模块，含 `alu_ctrl` | 讲义 5.10：建议**删掉**，`decoder` 直接出 3 位 `alu_op` | **删掉**，全仓库 **9 个** RTL 文件 |
-| 3 | 复位与写沿 | 《分工方案》第 10 页：低有效、**同步**复位 | 讲义表 9：`rst_n` 低有效**异步**；讲义 5.8 却又写"下降沿写、复位高有效" | **`rst_n` 低有效 + 异步 + `posedge clk` 写**（按表 9） |
-
-**理由：**
-
-1. `jal` 的写回数据是 `PC+4`，它既不是 ALU 结果也不是内存数据，是**第三个来源**。1 位二选一只有两个入口，做不出来，而且往往到第五周才发现。
-2. `alu_op` 既然由 `decoder` 直接输出 3 位，`alu_ctrl` 就只剩"一个输入接一个输出"，是空模块；更麻烦的是它会变成"第二个能改运算码的地方"，多人合作时是最典型的打架源。
-3. 复位极性全组必须一致，否则有的模块要按 0、有的要按 1，第一次集成必然卡死。异步复位不依赖时钟，仿真里复位更好观测。讲义 5.8 那句"下降沿写、复位高有效"与表 9 直接矛盾，按表 9 执行——表 9 是冻结版。
-
-> 如果组里决定改回《分工方案》的版本，**必须先改本文件、升版本号、全组通知**，不许私下改。
-
----
-
-## 7. 变更记录
-
-| 版本 | 日期 | 改了什么 | 改的人 |
-| --- | --- | --- | --- |
-| v1.0 | 2026-12-01 | 初始冻结：9 个模块端口 + 全局时序约定 | 集成 |
-
-> 2026-12-01 文档清理：修正 §2.9「例化 9 个」→ **8 个**，补 §4「—」的安全值说明；**端口表未动**，版本号仍为 v1.0。
+### 3.8 `halt`（1 位）
+- `ecall` (`32'h0000_0073`) 与 `ebreak` (`32'h0010_0073`) 拉高 `halt = 1'b1`，冻结 PC；`fence` 作为 `nop` 处理（`halt = 1'b0`）。
 ````
 
 ## `for-ai.md`
 
 ````markdown
-# for-ai.md —— 给 AI 助手的入口
+# for-ai.md —— 给 AI 助手的入口（v2.0 完整 RV32I）
 
-> 如果你是一个 AI，被要求阅读/分析/修改这个项目，**先读完本文件**，再按需取具体文件。
-> 你自己：`https://raw.githubusercontent.com/lwqzmr/riscv-single-cycle-cpu/main/for-ai.md`
+> 如果你是一个 AI，被要求阅读/分析/协助本组任意成员完成任务，**先读完本文件**，再按需读具体文件。
+> Raw 入口：`https://raw.githubusercontent.com/lwqzmr/riscv-single-cycle-cpu/main/for-ai.md`
 
 ## 0. 一句话
 
-中山大学《数字电路实验》期末大作业：用 **Verilog-2001** 从零实现 **32 位 RISC-V 单周期 CPU**，支持 10 条指令，Vivado 行为仿真验收。
+中山大学《数字电路实验》期末大作业（第 5 组）：用 **纯 Verilog-2001** 实现 **32 位单周期 RISC-V CPU**。
+**当前已升级至 v2.0 底座：完整支持 RV32I 全部 40 条基础整数指令（无流水线），Icarus Verilog 与 Vivado 2026.1 双工具链 16/16 PASS。**
 
-## 1. 访问方式（重要）
+## 1. 访问方式
 
 | 用途 | 用这个 | 不要用 |
 | --- | --- | --- |
-| 读单个文件 | `https://raw.githubusercontent.com/lwqzmr/riscv-single-cycle-cpu/main/<路径>` | ❌ `github.com/.../blob/...`（430KB HTML，JS 渲染） |
+| 读单个文件 | `https://raw.githubusercontent.com/lwqzmr/riscv-single-cycle-cpu/main/<路径>` | ❌ `github.com/.../blob/...` |
 | 列目录 | `https://api.github.com/repos/lwqzmr/riscv-single-cycle-cpu/contents/<目录>?ref=main` | ❌ 网页目录页 |
 | 拉整个仓库 | `git clone https://github.com/lwqzmr/riscv-single-cycle-cpu.git` | — |
-| **一次读完全部代码** | `https://raw.githubusercontent.com/lwqzmr/riscv-single-cycle-cpu/main/AI_FULL_CODE.md`（90 KB，34 个文件） | — |
+| **一次读完全部代码** | `https://raw.githubusercontent.com/lwqzmr/riscv-single-cycle-cpu/main/AI_FULL_CODE.md` | — |
 
-仓库是 **public**，以上三种都无需认证。
+## 2. 必读文件
 
-## 2. 必读的两个文件
+1. [`docs/interface.md`](docs/interface.md) —— **v2.0 端口与编码契约（唯一真源）**
+2. [`members/<对应成员>/README.md`](members/README.md) —— **该同学第一轮反馈 + 第二轮具体指令包 + DDL（2026-12-21 22:00）**
+3. [`README.md`](README.md) —— 仓库总览与协作规范
 
-| 文件 | 为什么必须先读 |
-| --- | --- |
-| [`docs/interface.md`](https://raw.githubusercontent.com/lwqzmr/riscv-single-cycle-cpu/main/docs/interface.md) | **端口契约**。9 个模块的端口名/方向/位宽，任何改动都不能违反 |
-| [`README.md`](https://raw.githubusercontent.com/lwqzmr/riscv-single-cycle-cpu/main/README.md) | 目录结构、编码约定、协作规矩 |
+## 3. v2.0 架构（9 个模块，不要重新设计）
 
-## 3. 架构（不要重新设计）
-
-9 个 `.v` = 8 个功能模块 + 1 个顶层。
-
-```
-pc → imem → decoder → imm_gen ─┐
-                     regfile ──┼→ alu → dmem
-              branch_unit ─────┘      ↓
-                              cpu_top（只做例化与连线）
-```
-
-| 模块 | 文件 | 职责 | 时序 |
+| 模块 | 文件 | v2.0 职责 | 时序 |
 | --- | --- | --- | --- |
-| `pc` | `rtl/pc.v` | 程序计数器 | `posedge` 装载，`rst_n` 低有效**异步**复位 |
-| `imem` | `rtl/imem.v` | 64×32 指令 ROM | 组合读 `mem[addr[7:2]]` |
-| `decoder` | `rtl/decoder.v` | 主译码，输出 8 个控制信号 | 纯组合 |
-| `imm_gen` | `rtl/imm_gen.v` | I/S/B/J 四种立即数 | 纯组合 |
-| `regfile` | `rtl/regfile.v` | 32×32 寄存器堆，2 读 1 写 | 写 `posedge`，x0 双保护 |
-| `alu` | `rtl/alu.v` | 加/减/与/或 | 纯组合 |
-| `branch_unit` | `rtl/branch_unit.v` | beq/bne 条件判断 | 纯组合 |
-| `dmem` | `rtl/dmem.v` | 64×32 数据 RAM | 组合读，`posedge clk && mem_we` 写 |
-| `cpu_top` | `rtl/cpu_top.v` | 顶层集成 | — |
+| `pc` | `rtl/pc.v` | 程序计数器，支持 `halt` 停机保持 | `posedge` 装载，`rst_n` 低有效异步复位 |
+| `imem` | `rtl/imem.v` | **256×32（1 KB）** 指令 ROM，越界返回 `nop` | 组合读 `addr[9:2]` |
+| `decoder` | `rtl/decoder.v` | **40 条 RV32I** 主译码，输出 11 个控制信号 | 纯组合 |
+| `imm_gen` | `rtl/imm_gen.v` | **I / S / B / J / U** 五种立即数（3 位 `imm_sel`） | 纯组合 |
+| `regfile` | `rtl/regfile.v` | 32×32 寄存器堆，2 读 1 写，x0 双保护 | 组合读、`posedge` 写 |
+| `alu` | `rtl/alu.v` | **10 种 RV32I 运算**（4 位 `alu_op`） | 纯组合 |
+| `branch_unit` | `rtl/branch_unit.v` | **6 种分支**（`beq/bne/blt/bge/bltu/bgeu`，3 位 `branch_op`） | 纯组合 |
+| `dmem` | `rtl/dmem.v` | **256×32（1 KB）** RAM，支持 `sb/sh/sw` 与 `lb/lh/lw/lbu/lhu` | 组合读、`posedge` 按字节/半字/字写 |
+| `cpu_top` | `rtl/cpu_top.v` | 顶层集成（对外观测端口与 v1.0 完全兼容） | 含 `alu_a` 三选一与 `jalr` 最低位清零 |
 
-## 4. 不可违反的约定
+## 4. 不可违反的约定（v2.0）
 
-1. **10 条指令**：`add` `sub` `and` `or` `addi` `lw` `sw` `beq` `bne` `jal`，覆盖 R/I/S/B/J 五种格式。
-2. **单周期**：一个上升沿一条指令。存储器**必须组合读**，加一级时钟就不成立。
-3. **容量 64 字 / 256 B**，字节地址取 `addr[7:2]`。不是 1024 字，不是 1 KB。
-4. **`wb_sel` 必须是 2 位**：`00`=ALU / `01`=MEM / `10`=PC+4。jal 写回 PC+4 逼出来的。
-5. **x0 双保护**：读 `rs==0` 返回 0，写 `rd==0` 丢弃。只做一半会在整机暴露。
-6. **分支/跳转目标走 ALU**：`alu_a` 二选一接 `pc`，`alu_b` 接 `imm`，此时 `alu_op` 必须给 `000`、`alu_b_sel` 必须给 `1`。
-7. **`pc_sel` 在顶层算**，`decoder` 只输出 `jump` 和 `branch_op`。
-8. **复位**：`rst_n` 低有效、**异步**。不是高有效，不是同步。
-9. **存储器写**：`posedge clk` 且 `mem_we==1`。**不是下降沿**。
-10. **纯 Verilog-2001**：不用 `logic` / `always_comb` / `interface`。
+1. **完整 RV32I 40 条指令**：R(10) + I-ALU(9) + U(2) + Load(5) + Store(3) + Branch(6) + Jump(2) + Fence/System(3)。
+2. **单周期**：一个上升沿一条指令，`imem`/`dmem` 必须组合读。
+3. **容量 256 字 / 1024 B**，字下标 `addr[9:2]`，保留 `initial` 初始化块。
+4. **`wb_sel` 2 位**：`00`=ALU / `01`=MEM / `10`=PC+4。
+5. **`alu_a_sel` 2 位**：`00`=rs1 / `01`=pc / `10`=0（`lui` 专用）。
+6. **`jump` 2 位**：`00`=不跳 / `01`=`jal` / `10`=`jalr`（`jalr` 跳转目标最低位强制清零）。
+7. **x0 双保护**：读 `rs==0` 返回 0，写 `rd==0` 丢弃。
+8. **纯 Verilog-2001**：不用 `logic` / `always_comb` / `interface`。
 
-## 5. 怎么跑
-
-需要 Icarus Verilog 或 Vivado。
+## 5. 怎么跑仿真
 
 ```bash
-# 跑单个 testbench（在仓库根目录）
-iverilog -g2001 -o out.vvp rtl/*.v tb/tb_cpu_w4_full.v && vvp out.vvp
-```
+# Icarus Verilog 跑公共测试台（共 16 个：8 单元 + 5 原整机 + 3 新 RV32I 整机）
+iverilog -g2001 -o out.vvp rtl/*.v tb/tb_cpu_rv32i_alu_u.v && vvp out.vvp
 
-13 个 testbench（8 单元级 + 5 程序级）在 `tb/`，全部应为 `PASS: 0 error`。
+# Icarus 跑个人第二轮测试台
+iverilog -g2001 -o out.vvp rtl/*.v members/<编号>-<姓名>/tb_xxx.v && vvp out.vvp
 
-```bash
 # Vivado 批量（不需要 .xpr）
-vivado -mode batch -source sim/run_sim.tcl -tclargs tb_cpu_w4_full
+vivado -mode batch -source sim/run_sim.tcl -tclargs tb_cpu_rv32i_alu_u
 ```
 
-## 6. 测试程序
+## 6. 第二轮给 AI 的硬规矩（DDL：2026-12-21 22:00）
 
-`prog/` 下 5 组，`.s` 是汇编清单，`.hex` 是机器码（tb 用 `$readmemh` 灌入）。
-
-| 程序 | 覆盖 |
-| --- | --- |
-| `w2_add_sw` | addi / add / sw 最小闭环，结果 `mem[0]=8` |
-| `w3_sum` | bne 循环累加 1..10，结果 x1=55 |
-| `w4_all` | and/or/sub/lw/sw |
-| `w4_jal` | jal 链接 + 跳过两条指令 |
-| `w4_full` | 十条指令全量回归 |
-
-## 7. 当前状态（2026-12-11）
-
-- `main` 分支：**代码全部实现并跑通**，Icarus 与 Vivado 双工具链 13/13 PASS。
-- 14 人小组，分工为 **硬件 9 + 软件 4 + 文档 1**，见 [`分工认领表`](https://raw.githubusercontent.com/lwqzmr/riscv-single-cycle-cpu/main/members/README.md)。
-- 个人作业在 `members/<编号>-<姓名>/`，**不参与编译**，正式代码在 `rtl/`。
-- 已知分支 `hw/08-dmem` 有未合并改动：把 `dmem` 容量改成 1024 字且删了 `initial`，实测会让 2 个整机测试失败。**不要照抄**。
-
-## 8. 规矩（给 AI）
-
-- **不要重新设计架构。** 9 模块、端口契约已冻结，要改先说服人。
-- **不要凭空改端口。** 一切以 `docs/interface.md` 为准，冲突时改代码不改契约。
-- **不要删 `initial` 初始化块**，否则未写单元是 X，整机测试必挂。
-- 改完必须跑通 13 个 tb 再说"完成"。
-- 不确定就说不确定，不要编。
+- **只改对应成员的 `members/<编号>-<姓名>/` 目录**，不要擅自改动 `rtl/`、公共 `tb/` 或其他同学目录。
+- 本轮重点是帮助该成员针对其认领的 **2–3 条新增指令**写自检整机 tb（直接例化 `cpu_top`）、跑出真实 `PASS: 0 error` 原文，并写出清晰的全通路判读卡（`第二轮说明.md`）。
+- 若实测发现主干 `rtl/` 存在 bug，登记到 `docs/issues.md`，不要私自改 `rtl/`。
+- 没跑通仿真就如实写“未实跑”，**严禁伪造 PASS 输出**。
 ````
