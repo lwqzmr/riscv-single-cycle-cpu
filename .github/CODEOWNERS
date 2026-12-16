@@ -30,6 +30,7 @@
 /rtl/branch_unit.v  @unghgj   # 07 全森澧
 /rtl/dmem.v         @changbohan573-cmyk   # 08 常博涵
 /rtl/cpu_top.v      @lwqzmr   # 09 冉心定（顶层集成，属硬件）
+/rtl/mul_unit.v     @zcc9sctrsm-code   # 15 黄婉彤（RV32M 乘除法扩展，属硬件）
 
 # ---------- 软件：按数据通路分，每块拥有自己的 tb 与程序 ----------
 /prog/w2_add_sw.*   @EPo111742   # 10 冬梓博（运算通路）
@@ -55,6 +56,7 @@
 /members/12-梁铭皓/   @LMH771   # 12 梁铭皓 软件
 /members/13-邓阳博/   @dengyb123456   # 13 邓阳博 软件
 /members/14-林家强/   @tomatolsr   # 14 林家强 文档
+/members/15-黄婉彤/   @zcc9sctrsm-code   # 15 黄婉彤 硬件（RV32M）
 
 # ---------- 文档与交付 ----------
 /report/            @tomatolsr   # 14 林家强（文档与交付）
