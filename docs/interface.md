@@ -1,11 +1,11 @@
-# 接口契约 v2.0（完整 RV32I 冻结版）
+# 接口契约 v2.1（完整 RV32IM 冻结版）
 
 > **这是全组唯一的宪法。**
 > 任何人交上来的模块，端口必须与本文件**逐字一致**：名字、方向、位宽、顺序。不一致就退回，没有例外。
 > **修改权限：只有集成 owner 能改本文件**。
 
-- 版本：v2.0（由 v1.0 向下兼容升级，覆盖完整 RV32I 40 条基础整数指令）
-- 更新日期：2026-12-15
+- 版本：v2.1（在 v2.0 40 条 RV32I 基础上，新增第 10 个模块 `mul_unit` 支持完整 RV32M 8 条乘除法指令，共 48 条；`cpu_top` 对外观测端口零改动，完全向下兼容）
+- 更新日期：2026-12-16
 - 维护人：09 冉心定（顶层集成）
 
 ---
@@ -61,6 +61,7 @@ module decoder (
     output reg  [2:0]  branch_op,
     output reg  [1:0]  jump,
     output reg  [2:0]  mem_op,
+    output reg  [2:0]  mul_op,
     output reg         halt
 );
 ```
@@ -120,7 +121,7 @@ module dmem (
 );
 ```
 
-### 2.9 `cpu_top`（`rtl/cpu_top.v`，对外观测端口与 v1.0 完全一致）
+### 2.9 `cpu_top`（`rtl/cpu_top.v`，对外观测端口与 v1.0 / v2.0 完全一致）
 ```verilog
 module cpu_top (
     input  wire        clk,
@@ -134,6 +135,17 @@ module cpu_top (
     output wire [31:0] mem_rdata
 );
 ```
+
+### 2.10 `mul_unit`（`rtl/mul_unit.v`，v2.1 新增 · 15 号黄婉彤负责）
+```verilog
+module mul_unit (
+    input  wire [31:0] a,
+    input  wire [31:0] b,
+    input  wire [2:0]  mul_op,
+    output reg  [31:0] y
+);
+```
+- 纯组合逻辑，实现 RV32M 全部 8 条乘除法指令（`funct7 == 7'b0000001`），`mul_op` 直接复用指令 `funct3`。
 
 ---
 
@@ -176,6 +188,7 @@ module cpu_top (
 | `2'b00` | `alu_y` | R/I 运算、`lui`、`auipc` |
 | `2'b01` | `mem_rdata` | `lb/lh/lw/lbu/lhu` |
 | `2'b10` | `pc + 4` | `jal`、`jalr` |
+| `2'b11` | `mul_y` | `mul/mulh/mulhsu/mulhu/div/divu/rem/remu`（RV32M 专用） |
 
 ### 3.5 `branch_op`（3 位）
 | 值 | 条件 | 指令 |
@@ -206,3 +219,15 @@ module cpu_top (
 
 ### 3.8 `halt`（1 位）
 - `ecall` (`32'h0000_0073`) 与 `ebreak` (`32'h0010_0073`) 拉高 `halt = 1'b1`，冻结 PC；`fence` 作为 `nop` 处理（`halt = 1'b0`）。
+
+### 3.9 `mul_op`（3 位，v2.1 新增，直接对应 RV32M `funct3`）
+| 值 | 指令 | 语义与 RISC-V 边界规范 |
+| --- | --- | --- |
+| `3'b000` | `mul` | 有符号/无符号乘积低 32 位 |
+| `3'b001` | `mulh` | 有符号 × 有符号 乘积高 32 位 |
+| `3'b010` | `mulhsu` | 有符号 × 无符号 乘积高 32 位 |
+| `3'b011` | `mulhu` | 无符号 × 无符号 乘积高 32 位 |
+| `3'b100` | `div` | 有符号除；除 0 得 `0xFFFF_FFFF`，`-2^31 / -1` 得 `0x8000_0000` |
+| `3'b101` | `divu` | 无符号除；除 0 得 `0xFFFF_FFFF` |
+| `3'b110` | `rem` | 有符号余；除 0 得 `a`，`-2^31 % -1` 得 `0` |
+| `3'b111` | `remu` | 无符号余；除 0 得 `a` |
