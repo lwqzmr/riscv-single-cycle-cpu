@@ -1,9 +1,9 @@
 //==========================================================
 // 文件名  : decoder.v
 // 模块名  : decoder
-// 功能    : 完整 RV32I（40 条基础整数指令）主译码器
-// 日期    : 2026-12-15
-// 接口版本: v2.0（docs/interface.md §2.3）
+// 功能    : 完整 RV32IM（40 条 RV32I + 8 条 RV32M = 48 条指令）主译码器
+// 日期    : 2026-12-16
+// 接口版本: v2.1（docs/interface.md §2.3）
 //==========================================================
 `timescale 1ns / 1ps
 
@@ -19,12 +19,14 @@ module decoder (
     output reg  [2:0]  branch_op,
     output reg  [1:0]  jump,
     output reg  [2:0]  mem_op,
+    output reg  [2:0]  mul_op,
     output reg         halt
 );
 
     localparam [1:0] WB_ALU   = 2'b00;
     localparam [1:0] WB_MEM   = 2'b01;
     localparam [1:0] WB_PC4   = 2'b10;
+    localparam [1:0] WB_MUL   = 2'b11;
 
     localparam [2:0] IMM_I    = 3'b000;
     localparam [2:0] IMM_S    = 3'b001;
@@ -75,6 +77,7 @@ module decoder (
         branch_op = BR_NONE;
         jump      = JMP_NONE;
         mem_op    = 3'b010;   // 默认整字，方便波形观测
+        mul_op    = 3'b000;
         halt      = 1'b0;
 
         case (opcode)
@@ -107,35 +110,42 @@ module decoder (
                 endcase
             end
 
-            // ---------------- R 型运算（10 条） ----------------
+            // ---------------- R 型运算（RV32I 10 条 + RV32M 8 条） ----------------
             7'b0110011: begin
                 imm_sel   = IMM_I;
                 alu_a_sel = A_RS1;
                 alu_b_sel = 1'b0;
-                wb_sel    = WB_ALU;
-                case (funct3)
-                    3'b000: begin
-                        if (funct7 == 7'b0000000) begin
-                            reg_we = 1'b1; alu_op = ALU_ADD;            // add
-                        end else if (funct7 == 7'b0100000) begin
-                            reg_we = 1'b1; alu_op = ALU_SUB;            // sub
+                if (funct7 == 7'b0000001) begin
+                    // RV32M：mul/mulh/mulhsu/mulhu/div/divu/rem/remu
+                    reg_we = 1'b1;
+                    wb_sel = WB_MUL;
+                    mul_op = funct3;
+                end else begin
+                    wb_sel = WB_ALU;
+                    case (funct3)
+                        3'b000: begin
+                            if (funct7 == 7'b0000000) begin
+                                reg_we = 1'b1; alu_op = ALU_ADD;            // add
+                            end else if (funct7 == 7'b0100000) begin
+                                reg_we = 1'b1; alu_op = ALU_SUB;            // sub
+                            end
                         end
-                    end
-                    3'b001: if (funct7 == 7'b0000000) begin reg_we = 1'b1; alu_op = ALU_SLL;  end // sll
-                    3'b010: if (funct7 == 7'b0000000) begin reg_we = 1'b1; alu_op = ALU_SLT;  end // slt
-                    3'b011: if (funct7 == 7'b0000000) begin reg_we = 1'b1; alu_op = ALU_SLTU; end // sltu
-                    3'b100: if (funct7 == 7'b0000000) begin reg_we = 1'b1; alu_op = ALU_XOR;  end // xor
-                    3'b101: begin
-                        if (funct7 == 7'b0000000) begin
-                            reg_we = 1'b1; alu_op = ALU_SRL;            // srl
-                        end else if (funct7 == 7'b0100000) begin
-                            reg_we = 1'b1; alu_op = ALU_SRA;            // sra
+                        3'b001: if (funct7 == 7'b0000000) begin reg_we = 1'b1; alu_op = ALU_SLL;  end // sll
+                        3'b010: if (funct7 == 7'b0000000) begin reg_we = 1'b1; alu_op = ALU_SLT;  end // slt
+                        3'b011: if (funct7 == 7'b0000000) begin reg_we = 1'b1; alu_op = ALU_SLTU; end // sltu
+                        3'b100: if (funct7 == 7'b0000000) begin reg_we = 1'b1; alu_op = ALU_XOR;  end // xor
+                        3'b101: begin
+                            if (funct7 == 7'b0000000) begin
+                                reg_we = 1'b1; alu_op = ALU_SRL;            // srl
+                            end else if (funct7 == 7'b0100000) begin
+                                reg_we = 1'b1; alu_op = ALU_SRA;            // sra
+                            end
                         end
-                    end
-                    3'b110: if (funct7 == 7'b0000000) begin reg_we = 1'b1; alu_op = ALU_OR;   end // or
-                    3'b111: if (funct7 == 7'b0000000) begin reg_we = 1'b1; alu_op = ALU_AND;  end // and
-                    default: reg_we = 1'b0;
-                endcase
+                        3'b110: if (funct7 == 7'b0000000) begin reg_we = 1'b1; alu_op = ALU_OR;   end // or
+                        3'b111: if (funct7 == 7'b0000000) begin reg_we = 1'b1; alu_op = ALU_AND;  end // and
+                        default: reg_we = 1'b0;
+                    endcase
+                end
             end
 
             // ---------------- U 型：lui / auipc（2 条） ----------------
