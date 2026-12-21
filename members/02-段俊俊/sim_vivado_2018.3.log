@@ -1,0 +1,27 @@
+
+****** xsim v2018.3 (64-bit)
+  **** SW Build 2405991 on Thu Dec  6 23:38:27 MST 2018
+  **** IP Build 2404404 on Fri Dec  7 01:43:56 MST 2018
+    ** Copyright 1986-2018 Xilinx, Inc. All Rights Reserved.
+
+source xsim.dir/tb_r2_02_lui_auipc_snap/xsim_script.tcl
+# xsim {tb_r2_02_lui_auipc_snap} -autoloadwcfg -runall
+Vivado Simulator 2018.3
+Time resolution is 1 ps
+run -all
+LOAD 13 words -> imem[0..12] (inline enc_u/enc_i)
+PROBE pc=0x00000000 instr=0x800000b7 lui x1@0x00 | reg_we=1 mem_we=0 wb_sel=00 imm_sel=100 alu_op=0000 alu_a_sel=10 alu_b_sel=1 branch_op=000 jump=00 mem_op=010 mul_op=000 halt=0 | imm=0x80000000 alu_a=0x00000000 alu_b=0x80000000 alu_y=0x80000000 wdata=0x80000000 pc_next=0x00000004
+PROBE pc=0x00000008 instr=0x00001197 auipc x3@0x08 | reg_we=1 mem_we=0 wb_sel=00 imm_sel=100 alu_op=0000 alu_a_sel=01 alu_b_sel=1 branch_op=000 jump=00 mem_op=010 mul_op=000 halt=0 | imm=0x00001000 alu_a=0x00000008 alu_b=0x00001000 alu_y=0x00001008 wdata=0x00001008 pc_next=0x0000000c
+PROBE pc=0x0000000c instr=0x12345237 lui x4@0x0c | reg_we=1 mem_we=0 wb_sel=00 imm_sel=100 alu_op=0000 alu_a_sel=10 alu_b_sel=1 branch_op=000 jump=00 mem_op=010 mul_op=000 halt=0 | imm=0x12345000 alu_a=0x00000000 alu_b=0x12345000 alu_y=0x12345000 wdata=0x12345000 pc_next=0x00000010
+PROBE pc=0x00000014 instr=0x00002297 auipc x5@0x14 | reg_we=1 mem_we=0 wb_sel=00 imm_sel=100 alu_op=0000 alu_a_sel=01 alu_b_sel=1 branch_op=000 jump=00 mem_op=010 mul_op=000 halt=0 | imm=0x00002000 alu_a=0x00000014 alu_b=0x00002000 alu_y=0x00002014 wdata=0x00002014 pc_next=0x00000018
+PROBE pc=0x00000018 instr=0x00000317 auipc x6@0x18 | reg_we=1 mem_we=0 wb_sel=00 imm_sel=100 alu_op=0000 alu_a_sel=01 alu_b_sel=1 branch_op=000 jump=00 mem_op=010 mul_op=000 halt=0 | imm=0x00000000 alu_a=0x00000018 alu_b=0x00000000 alu_y=0x00000018 wdata=0x00000018 pc_next=0x0000001c
+PROBE pc=0x0000001c instr=0x80000397 auipc x7@0x1c | reg_we=1 mem_we=0 wb_sel=00 imm_sel=100 alu_op=0000 alu_a_sel=01 alu_b_sel=1 branch_op=000 jump=00 mem_op=010 mul_op=000 halt=0 | imm=0x80000000 alu_a=0x0000001c alu_b=0x80000000 alu_y=0x8000001c wdata=0x8000001c pc_next=0x00000020
+PROBE pc=0x00000020 instr=0x12345017 auipc x0@0x20 | reg_we=1 mem_we=0 wb_sel=00 imm_sel=100 alu_op=0000 alu_a_sel=01 alu_b_sel=1 branch_op=000 jump=00 mem_op=010 mul_op=000 halt=0 | imm=0x12345000 alu_a=0x00000020 alu_b=0x12345000 alu_y=0x12345020 wdata=0x12345020 pc_next=0x00000024
+PROBE pc=0x00000024 instr=0xfffff437 lui x8@0x24 | reg_we=1 mem_we=0 wb_sel=00 imm_sel=100 alu_op=0000 alu_a_sel=10 alu_b_sel=1 branch_op=000 jump=00 mem_op=010 mul_op=000 halt=0 | imm=0xfffff000 alu_a=0x00000000 alu_b=0xfffff000 alu_y=0xfffff000 wdata=0xfffff000 pc_next=0x00000028
+PROBE pc=0x00000028 instr=0xfffff497 auipc x9@0x28 | reg_we=1 mem_we=0 wb_sel=00 imm_sel=100 alu_op=0000 alu_a_sel=01 alu_b_sel=1 branch_op=000 jump=00 mem_op=010 mul_op=000 halt=0 | imm=0xfffff000 alu_a=0x00000028 alu_b=0xfffff000 alu_y=0xfffff028 wdata=0xfffff028 pc_next=0x0000002c
+SUMMARY retired=11 halt_hold_cycles=29 mem_writes=0 probe_hits=9/9
+--------------------------------------------------
+=== tb_r2_02_lui_auipc PASS: 0 error ===
+$finish called at time : 406 ns : File "C:/Users/duanjunjun/Documents/deepseek-harness/default-workspace/repo_src/riscv-single-cycle-cpu-main/members/02-�ο���/tb_r2_02_lui_auipc.v" Line 260
+exit
+INFO: [Common 17-206] Exiting xsim at Mon Dec 21 23:13:15 2026...
