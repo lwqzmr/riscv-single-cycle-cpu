@@ -1,12 +1,12 @@
-# for-ai.md —— 给 AI 助手的入口（v2.0 完整 RV32I）
+# for-ai.md —— 给 AI 助手的入口（v2.1 完整 RV32IM）
 
 > 如果你是一个 AI，被要求阅读/分析/协助本组任意成员完成任务，**先读完本文件**，再按需读具体文件。
 > Raw 入口：`https://raw.githubusercontent.com/lwqzmr/riscv-single-cycle-cpu/main/for-ai.md`
 
 ## 0. 一句话
 
-中山大学《数字电路实验》期末大作业（第 5 组）：用 **纯 Verilog-2001** 实现 **32 位单周期 RISC-V CPU**。
-**当前已升级至 v2.0 底座：完整支持 RV32I 全部 40 条基础整数指令（无流水线），Icarus Verilog 与 Vivado 2026.1 双工具链 16/16 PASS。**
+中山大学《数字电路实验》期末大作业（第 5 组，15 人满编）：用 **纯 Verilog-2001** 实现 **32 位单周期 RISC-V CPU**。
+**当前已升级至 v2.1 底座：完整支持 RV32IM 全部 48 条指令（40 条 RV32I + 8 条 RV32M，10 个模块，无流水线），Icarus Verilog 与 Vivado 2026.1 双工具链 18/18 PASS。**
 
 ## 1. 访问方式
 
@@ -35,7 +35,8 @@
 | `alu` | `rtl/alu.v` | **10 种 RV32I 运算**（4 位 `alu_op`） | 纯组合 |
 | `branch_unit` | `rtl/branch_unit.v` | **6 种分支**（`beq/bne/blt/bge/bltu/bgeu`，3 位 `branch_op`） | 纯组合 |
 | `dmem` | `rtl/dmem.v` | **256×32（1 KB）** RAM，支持 `sb/sh/sw` 与 `lb/lh/lw/lbu/lhu` | 组合读、`posedge` 按字节/半字/字写 |
-| `cpu_top` | `rtl/cpu_top.v` | 顶层集成（对外观测端口与 v1.0 完全兼容） | 含 `alu_a` 三选一与 `jalr` 最低位清零 |
+| `cpu_top` | `rtl/cpu_top.v` | 顶层集成（对外观测端口与 v1.0/v2.0 完全兼容） | 含 `alu_a` 三选一、`wdata` 四选一与 `jalr` 最低位清零 |
+| `mul_unit` | `rtl/mul_unit.v` | **RV32M 乘除法扩展**（8 条，15 号黄婉彤负责） | 纯组合（`funct7=0000001`, `wb_sel=2'b11`） |
 
 ## 4. 不可违反的约定（v2.0）
 

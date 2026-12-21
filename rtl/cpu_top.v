@@ -1,9 +1,9 @@
 //==========================================================
 // 文件名  : cpu_top.v
 // 模块名  : cpu_top
-// 功能    : 完整 RV32I（40 条指令）单周期 CPU 顶层集成
-// 日期    : 2026-12-15
-// 接口版本: v2.0（docs/interface.md §2.9，对外观测端口与 v1.0 完全兼容）
+// 功能    : 完整 RV32IM（48 条指令）单周期 CPU 顶层集成（10 模块）
+// 日期    : 2026-12-16
+// 接口版本: v2.1（docs/interface.md §2.9，对外观测端口与 v1.0/v2.0 完全兼容）
 //==========================================================
 `timescale 1ns / 1ps
 
@@ -33,6 +33,7 @@ module cpu_top (
     wire [31:0] imm;
     wire [31:0] alu_a;
     wire [31:0] alu_b;
+    wire [31:0] mul_y;
     wire [31:0] wdata;
 
     wire        reg_we;
@@ -44,6 +45,7 @@ module cpu_top (
     wire [2:0]  branch_op;
     wire [1:0]  jump;
     wire [2:0]  mem_op;
+    wire [2:0]  mul_op;
     wire        halt;
     wire        branch_taken;
     wire        pc_sel;
@@ -75,6 +77,7 @@ module cpu_top (
         .branch_op (branch_op),
         .jump      (jump),
         .mem_op    (mem_op),
+        .mul_op    (mul_op),
         .halt      (halt)
     );
 
@@ -109,6 +112,13 @@ module cpu_top (
         .y      (alu_y_i)
     );
 
+    mul_unit u_mul_unit (
+        .a      (rs1_data),
+        .b      (rs2_data),
+        .mul_op (mul_op),
+        .y      (mul_y)
+    );
+
     branch_unit u_branch_unit (
         .a         (rs1_data),
         .b         (rs2_data),
@@ -129,9 +139,10 @@ module cpu_top (
         .rdata  (mem_rdata_i)
     );
 
-    // ---------------- 6. 写回 ----------------
+    // ---------------- 6. 写回（四选一：00 ALU / 01 MEM / 10 PC+4 / 11 MUL） ----------------
     assign wdata = (wb_sel == 2'b01) ? mem_rdata_i :
-                   (wb_sel == 2'b10) ? pc_plus4    : alu_y_i;
+                   (wb_sel == 2'b10) ? pc_plus4    :
+                   (wb_sel == 2'b11) ? mul_y       : alu_y_i;
 
     // ---------------- 7. 下一条 PC ----------------
     assign pc_plus4    = pc_i + 32'd4;
