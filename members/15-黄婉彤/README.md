@@ -1,70 +1,50 @@
-# 15 · 黄婉彤 · `mul_unit.v`（RV32M 乘除法扩展）
+# 15 · 黄婉彤 · 第三轮任务书（5 级流水线探索）
 
-> **欢迎加入第 5 组（15 人满编：硬件 10 + 软件 4 + 文档 1）！**
-> **本周（第二轮）截止时间（DDL）：2026-12-21（下周一）22:00**
-> **工作分支**：`hw/15-mul`（GitHub ID：`@zcc9sctrsm-code`）
-
----
-
-## 一、项目当前进度速览（帮你 2 分钟上手）
-
-1. **项目目标**：中山大学《数字电路实验》期末大作业，用 **纯 Verilog-2001** 实现 32 位单周期 RISC-V CPU，Icarus Verilog 与 Vivado 行为仿真验收。
-2. **已完成进度**：
-   - 中期汇报已通过；前 14 位同学已完成第一轮任务（10 条基础指令 + 各自模块独立重写/波形判读）。
-   - 集成（09 冉心定）已将主干底座升级为 **v2.1 完整 RV32IM（40 条 RV32I + 8 条 RV32M = 48 条指令，10 个模块）**，目前 **18 / 18 公共测试台全部 PASS**。
-3. **你的专属角色**：负责第 10 个独立硬件模块 **`mul_unit.v`**（RV32M 乘除法扩展单元），**不与前 14 位同学的任务重叠**。
+> **第三轮截止时间（DDL）：2026-12-31（下周四）22:00（如有微调以群通知为准）**
+> **工作分支**：`hw/15-mul`（动手前请务必先 `git pull` 同步最新的 `pipeline/` 底座）
 
 ---
 
-## 二、你的接口契约（已冻结，见 `docs/interface.md` §2.10 & §3.9）
+## 一、第二轮工作反馈与待改项
 
-```verilog
-module mul_unit (
-    input  wire [31:0] a,
-    input  wire [31:0] b,
-    input  wire [2:0]  mul_op,
-    output reg  [31:0] y
-);
-```
-
-- `mul_op` 直接对应 RV32M 指令的 `funct3`（纯组合逻辑，无时钟）：
-  - `3'b000`：`mul`（乘积低 32 位）
-  - `3'b001`：`mulh`（有符号 × 有符号 高 32 位）
-  - `3'b010`：`mulhsu`（有符号 × 无符号 高 32 位）
-  - `3'b011`：`mulhu`（无符号 × 无符号 高 32 位）
-  - `3'b100`：`div`（有符号除；RISC-V 规范：除 0 返回 `0xFFFF_FFFF`，`-2^31 / -1` 返回 `0x8000_0000`）
-  - `3'b101`：`divu`（无符号除；除 0 返回 `0xFFFF_FFFF`）
-  - `3'b110`：`rem`（有符号余；除 0 返回 `a`，`-2^31 % -1` 返回 `0`）
-  - `3'b111`：`remu`（无符号余；除 0 返回 `a`）
+- **肯定与亮点**：刚加入就快速独立写出了全部 8 条 RV32M `mul_unit.v` 与 188 行 `tb_mul_unit.v`，且诚实注明未本地实跑，配合度非常好！
+- **上轮需修正 / 注意项**：**⚠️ 第二轮必须修正 2 处问题**（集成代跑实测 20 PASS / 3 FAIL，主干 `rtl/mul_unit.v` 不受影响）：
+  1. **`members/15-黄婉彤/mul_unit.v` 有 1 处真 RTL bug**：`mulhsu` (`0x8000_0000 * 2`) 算出了 `0x0000_0001`（应为 `0xFFFF_FFFF`），原因是 Verilog 中有符号与无符号直接相乘会退化为无符号乘法（修复方式见主干 `rtl/mul_unit.v`：把无符号 `b` 高位补 32 个 0 扩成 64 位再 `$signed(ub)`）；
+  2. **`members/15-黄婉彤/tb_mul_unit.v` 有 3 处期望值写错**：`mulhsu(0x8000_0000, 2)` 应期望 `0xFFFF_FFFF`（原写 `0xC000_0000`）；`rem(-20, 6)` 应期望 `0xFFFF_FFFE`（`-2`，原写 `-6`）；`remu(0xFFFF_FFF0, 6)` 应期望 `0x0000_0000`（原写 `4`）。**你的 `rem`/`remu` 硬件其实是对的，改完期望值就绿！**
 
 ---
 
-## 三、本周任务（DDL：2026-12-21 下周一 22:00）
+## 二、第三轮背景（单周期保底 + 5 级流水线进阶）
 
-请在本目录（`members/15-黄婉彤/`）内提交以下 **3 样东西**：
-
-| # | 文件建议命名 | 内容与合格标准 |
-| --- | --- | --- |
-| 1 | `mul_unit.v` | 照 `docs/interface.md` §2.10 的端口，**独立从零重写一遍 `mul_unit.v`**（4 条乘法 `mul/mulh/mulhsu/mulhu` 必做，4 条除法 `div/divu/rem/remu` 一并完成更佳），纯 Verilog-2001 |
-| 2 | `tb_mul_unit.v` | 自写单元测试台，覆盖正数/负数、`mulhsu`（有符号×无符号）、除 0、`-2^31 / -1` 溢出等边界，跑出 `=== tb_mul_unit PASS: 0 error ===` |
-| 3 | `说明.md` | 写清：① 仿真 `PASS` 原文（本机无环境可提 PR 注明请集成代跑贴回）；② 与 `rtl/mul_unit.v` 的差异对比；③ 一页全通路判读卡（简述 `mul`/`div` 从 `imem` → `decoder`（`funct7=0000001`, `wb_sel=11`）→ `mul_unit` → 写回 `regfile` 的完整路径） |
+- **主干单周期 `rtl/`（48 条 RV32IM，19/19 PASS）彻底锁死、一字不改**，保证期末底盘 100% 稳固。
+- 集成已基于原有 9 个功能子模块搭通 **5 级顺序流水线底座**（位于独立目录 `pipeline/`，零改动 `rtl/`），**Icarus Verilog (`-Wall`) 与 Vivado 2026.1 双路 PASS**（8 类冒险压测 + 冒泡排序 C 程序 198 拍 PASS）。
+- 流水线全部端口与冒险规则已冻结在 **[`pipeline/docs/pipeline_interface.md`](../../pipeline/docs/pipeline_interface.md)**。
 
 ---
 
-## 四、自测命令与提交规范（也给你的 AI 助手看）
+## 三、你的第三轮任务
+
+- **本轮角色**：修好上轮 `mul_unit` + **RV32M 在 5 级流水线中的数据前递验证**
+- **具体验收要点**：
+1. 先修好 `members/15-黄婉彤/mul_unit.v` 的 `mulhsu` bug 与 `tb_mul_unit.v` 的 3 处期望值，确认 `tb_mul_unit` 23/23 全 PASS；
+2. 直接例化 `cpu_pipe_top` 编写 `tb_r3_15_pipe_rv32m.v`，测试 `mul → div → rem` 背靠背 RAW 前递、`lw → mul` Load-Use 停顿，以及 `div` 除 0 与溢出边界在流水线中的正确性；
+3. 附 `PASS` 原文（如本机无环境可提 PR 请集成代跑）与波形截图。
+
+### 本轮需在本目录（`members/15-黄婉彤/`）提交的内容
+- **文件清单**：修正后的 `mul_unit.v`/`tb_mul_unit.v` + `tb_r3_15_pipe_rv32m.v`、`r3_waveforms/*.png`、`第三轮说明.md`
+- **新规提醒（PR 模板已更新）**：本轮请**同时附真实仿真 `PASS: 0 error` 文本输出 + 至少 1 张实际波形截图**（放在 `members/15-黄婉彤/r3_waveforms/`），期末汇报与实验报告直接用！
+
+---
+
+## 四、自测命令与铁律（也给你的 AI 助手看）
 
 ```bash
-# 在仓库根目录用 Icarus 自测你写的 mul_unit.v：
-iverilog -g2001 -o out.vvp members/15-黄婉彤/mul_unit.v members/15-黄婉彤/tb_mul_unit.v
-vvp out.vvp
-
-# 也可以跑一遍整机 RV32M 公共测试台感受整机效果：
-iverilog -g2001 -o out.vvp rtl/*.v tb/tb_cpu_rv32m.v
-vvp out.vvp
+# 在仓库根目录执行：
+iverilog -g2001 -Wall -o out.vvp members/15-黄婉彤/mul_unit.v members/15-黄婉彤/tb_mul_unit.v && vvp out.vvp
 ```
 
-**给 AI 助手的硬规矩**：
-1. 动手前先读仓库根目录的 `for-ai.md` 和 `docs/interface.md`（**v2.1**）。
-2. **只修改本目录 `members/15-黄婉彤/`**，不要改动主干 `rtl/`、公共 `tb/` 和其他同学的目录。
-3. 不要提交 `out.vvp`、`*.vcd`、`*.wdb`、`xsim.dir` 等编译产物。
-4. 完成后提交到分支 `hw/15-mul` 并向 `main` 发起 Pull Request，**DDL：2026-12-21（下周一）22:00**。
+**给本人和 AI 助手的 4 条铁律**：
+1. 动手前先读 `for-ai.md` 和 **`pipeline/docs/pipeline_interface.md`**（v1.0 冻结版）。
+2. **只修改自己目录 `members/15-黄婉彤/`**，**严禁改动 `rtl/`、公共 `tb/`、`pipeline/rtl/`、`pipeline/tb/`、`waveforms/` 和其他同学的目录**！
+3. 不要在 `$readmemh` 中使用含中文的路径（推荐在 tb 内用编码函数写 `u_imem.mem[]` 或把 `.hex` 放纯英文 `prog/`）。
+4. 完成后提交到分支 `hw/15-mul` 并在 GitHub 向 `main` 发起 Pull Request，**DDL：2026-12-31（下周四）22:00（如有微调以群通知为准）**。
