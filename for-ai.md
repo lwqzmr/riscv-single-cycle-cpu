@@ -1,69 +1,45 @@
-# for-ai.md —— 给 AI 助手的入口（v2.0 完整 RV32I）
+# for-ai.md —— 给 AI 助手的入口（v3.0 单周期保底 + 5 级流水线探索）
 
-> 如果你是一个 AI，被要求阅读/分析/协助本组任意成员完成任务，**先读完本文件**，再按需读具体文件。
-> Raw 入口：`https://raw.githubusercontent.com/lwqzmr/riscv-single-cycle-cpu/main/for-ai.md`
+> 如果你是一个 AI，被要求协助本组任意成员完成第三轮任务，**先读完本文件**，再读对应的接口契约与成员 README。
 
 ## 0. 一句话
 
-中山大学《数字电路实验》期末大作业（第 5 组）：用 **纯 Verilog-2001** 实现 **32 位单周期 RISC-V CPU**。
-**当前已升级至 v2.0 底座：完整支持 RV32I 全部 40 条基础整数指令（无流水线），Icarus Verilog 与 Vivado 2026.1 双工具链 16/16 PASS。**
+中山大学《数字电路实验》期末大作业（第 5 组，15 人满编，纯 **Verilog-2001**）：
+- **保底主干（`rtl/` + `tb/`）**：v2.1 完整 **RV32IM 单周期 CPU**（48 条指令，10 个模块，**19 / 19 PASS**，含裸机 C 冒泡排序 demo），**彻底锁死、禁止修改**。
+- **第三轮探索（`pipeline/`）**：经典 **5 级顺序流水线 RV32IM**（100% 复用 `rtl/` 全部 9 个功能子模块，新增 4 级段寄存器 + `forwarding_unit` + `hazard_unit` + `cpu_pipe_top`），**Icarus (`-Wall`) 与 Vivado 2026.1 双路 PASS**（8 类冒险压测 + 冒泡排序 198 拍 `CPI≈1.49`）。
 
-## 1. 访问方式
+## 1. 必读文件
 
-| 用途 | 用这个 | 不要用 |
+1. [`pipeline/docs/pipeline_interface.md`](pipeline/docs/pipeline_interface.md) —— **第三轮 5 级流水线冻结接口契约（唯一真源）**
+2. [`docs/interface.md`](docs/interface.md) —— 单周期 v2.1 48 条指令编码与子模块接口
+3. [`members/<对应成员>/README.md`](members/README.md) —— **该同学第二轮反馈 + 第三轮具体任务 + DDL（2026-12-31 22:00）**
+
+## 2. 流水线目录结构（不要改 `rtl/` 与 `pipeline/rtl/`）
+
+| 文件 | 职责 | 对应第三轮同学 |
 | --- | --- | --- |
-| 读单个文件 | `https://raw.githubusercontent.com/lwqzmr/riscv-single-cycle-cpu/main/<路径>` | ❌ `github.com/.../blob/...` |
-| 列目录 | `https://api.github.com/repos/lwqzmr/riscv-single-cycle-cpu/contents/<目录>?ref=main` | ❌ 网页目录页 |
-| 拉整个仓库 | `git clone https://github.com/lwqzmr/riscv-single-cycle-cpu.git` | — |
-| **一次读完全部代码** | `https://raw.githubusercontent.com/lwqzmr/riscv-single-cycle-cpu/main/AI_FULL_CODE.md` | — |
+| `pipeline/rtl/pipe_if_id.v` | IF/ID 段寄存器（`flush > stall`） | 01 杨佳霖 |
+| `pipeline/rtl/pipe_id_ex.v` | ID/EX 段寄存器（`flush` 清控制插气泡） | 02 段俊俊 |
+| `pipeline/rtl/pipe_ex_mem.v` | EX/MEM 段寄存器（携带统一 `fwd_val`） | 04 李智鹏 |
+| `pipeline/rtl/pipe_mem_wb.v` | MEM/WB 段寄存器 | 05 周祖阳 |
+| `pipeline/rtl/hazard_unit.v` | Load-Use 1 拍停顿 + 跳转/停机冲刷 | 03 刘濮源 |
+| `pipeline/rtl/forwarding_unit.v` | EX/MEM（高优先）与 MEM/WB 前递 | 06 甘文伟 |
+| `pipeline/rtl/cpu_pipe_top.v` | 5 级流水线顶层（含 `WB→ID` 同拍直通） | 09 冉心定（冻结） |
 
-## 2. 必读文件
-
-1. [`docs/interface.md`](docs/interface.md) —— **v2.0 端口与编码契约（唯一真源）**
-2. [`members/<对应成员>/README.md`](members/README.md) —— **该同学第一轮反馈 + 第二轮具体指令包 + DDL（2026-12-21 22:00）**
-3. [`README.md`](README.md) —— 仓库总览与协作规范
-
-## 3. v2.0 架构（9 个模块，不要重新设计）
-
-| 模块 | 文件 | v2.0 职责 | 时序 |
-| --- | --- | --- | --- |
-| `pc` | `rtl/pc.v` | 程序计数器，支持 `halt` 停机保持 | `posedge` 装载，`rst_n` 低有效异步复位 |
-| `imem` | `rtl/imem.v` | **256×32（1 KB）** 指令 ROM，越界返回 `nop` | 组合读 `addr[9:2]` |
-| `decoder` | `rtl/decoder.v` | **40 条 RV32I** 主译码，输出 11 个控制信号 | 纯组合 |
-| `imm_gen` | `rtl/imm_gen.v` | **I / S / B / J / U** 五种立即数（3 位 `imm_sel`） | 纯组合 |
-| `regfile` | `rtl/regfile.v` | 32×32 寄存器堆，2 读 1 写，x0 双保护 | 组合读、`posedge` 写 |
-| `alu` | `rtl/alu.v` | **10 种 RV32I 运算**（4 位 `alu_op`） | 纯组合 |
-| `branch_unit` | `rtl/branch_unit.v` | **6 种分支**（`beq/bne/blt/bge/bltu/bgeu`，3 位 `branch_op`） | 纯组合 |
-| `dmem` | `rtl/dmem.v` | **256×32（1 KB）** RAM，支持 `sb/sh/sw` 与 `lb/lh/lw/lbu/lhu` | 组合读、`posedge` 按字节/半字/字写 |
-| `cpu_top` | `rtl/cpu_top.v` | 顶层集成（对外观测端口与 v1.0 完全兼容） | 含 `alu_a` 三选一与 `jalr` 最低位清零 |
-
-## 4. 不可违反的约定（v2.0）
-
-1. **完整 RV32I 40 条指令**：R(10) + I-ALU(9) + U(2) + Load(5) + Store(3) + Branch(6) + Jump(2) + Fence/System(3)。
-2. **单周期**：一个上升沿一条指令，`imem`/`dmem` 必须组合读。
-3. **容量 256 字 / 1024 B**，字下标 `addr[9:2]`，保留 `initial` 初始化块。
-4. **`wb_sel` 2 位**：`00`=ALU / `01`=MEM / `10`=PC+4。
-5. **`alu_a_sel` 2 位**：`00`=rs1 / `01`=pc / `10`=0（`lui` 专用）。
-6. **`jump` 2 位**：`00`=不跳 / `01`=`jal` / `10`=`jalr`（`jalr` 跳转目标最低位强制清零）。
-7. **x0 双保护**：读 `rs==0` 返回 0，写 `rd==0` 丢弃。
-8. **纯 Verilog-2001**：不用 `logic` / `always_comb` / `interface`。
-
-## 5. 怎么跑仿真
+## 3. 怎么跑仿真
 
 ```bash
-# Icarus Verilog 跑公共测试台（共 16 个：8 单元 + 5 原整机 + 3 新 RV32I 整机）
-iverilog -g2001 -o out.vvp rtl/*.v tb/tb_cpu_rv32i_alu_u.v && vvp out.vvp
+# 跑单周期测试台（任选 tb/*.v）：
+iverilog -g2001 -o out.vvp rtl/*.v tb/tb_cpu_rv32im_c_demo.v && vvp out.vvp
 
-# Icarus 跑个人第二轮测试台
-iverilog -g2001 -o out.vvp rtl/*.v members/<编号>-<姓名>/tb_xxx.v && vvp out.vvp
-
-# Vivado 批量（不需要 .xpr）
-vivado -mode batch -source sim/run_sim.tcl -tclargs tb_cpu_rv32i_alu_u
+# 跑 5 级流水线测试台（注意：必须排除单周期 rtl/cpu_top.v！）：
+iverilog -g2001 -Wall -o out_pipe.vvp rtl/pc.v rtl/imem.v rtl/decoder.v rtl/imm_gen.v rtl/regfile.v rtl/alu.v rtl/branch_unit.v rtl/dmem.v rtl/mul_unit.v pipeline/rtl/*.v pipeline/tb/tb_pipe_hazards.v && vvp out_pipe.vvp
 ```
 
-## 6. 第二轮给 AI 的硬规矩（DDL：2026-12-21 22:00）
+## 4. 给 AI 助手的 5 条红线（第三轮）
 
-- **只改对应成员的 `members/<编号>-<姓名>/` 目录**，不要擅自改动 `rtl/`、公共 `tb/` 或其他同学目录。
-- 本轮重点是帮助该成员针对其认领的 **2–3 条新增指令**写自检整机 tb（直接例化 `cpu_top`）、跑出真实 `PASS: 0 error` 原文，并写出清晰的全通路判读卡（`第二轮说明.md`）。
-- 若实测发现主干 `rtl/` 存在 bug，登记到 `docs/issues.md`，不要私自改 `rtl/`。
-- 没跑通仿真就如实写“未实跑”，**严禁伪造 PASS 输出**。
+1. **只修改该成员的 `members/<编号>-<姓名>/` 目录**，**严禁改动 `rtl/`、公共 `tb/`、`pipeline/rtl/`、`pipeline/tb/`、`waveforms/` 或其他同学目录**！
+2. **纯 Verilog-2001**：禁用 `logic` / `always_comb` / `interface`，必须通过 `iverilog -g2001 -Wall`。
+3. **避开中文路径 `$readmemh`**：Windows 下 Icarus/Vivado 读含中文路径会静默失败，请用 tb 内编码函数写入 `u_cpu.u_imem.mem[]` 或把 `.hex` 放纯英文 `prog/`。
+4. **必须附真实 `PASS: 0 error` 文本 + 波形截图**（放 `members/<编号>-<姓名>/r3_waveforms/`），严禁伪造 PASS 输出。
+5. 发现底座 bug 请登记在 `docs/issues.md`，不要私自修改公共文件。

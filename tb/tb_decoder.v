@@ -4,7 +4,7 @@ module tb_decoder;
     reg  [31:0] instr;
     wire        reg_we, mem_we, alu_b_sel, halt;
     wire [1:0]  wb_sel, alu_a_sel, jump;
-    wire [2:0]  imm_sel, branch_op, mem_op;
+    wire [2:0]  imm_sel, branch_op, mem_op, mul_op;
     wire [3:0]  alu_op;
     integer     errors;
 
@@ -20,6 +20,7 @@ module tb_decoder;
         .branch_op (branch_op),
         .jump      (jump),
         .mem_op    (mem_op),
+        .mul_op    (mul_op),
         .halt      (halt)
     );
 
@@ -95,6 +96,23 @@ module tb_decoder;
         chk(32'h0FF0_000F, 0,0, 2'b00, 3'b000, 4'b0000, 2'b00, 0, 3'b000, 2'b00, 3'b010, 0, "fence");
         chk(32'h0000_0073, 0,0, 2'b00, 3'b000, 4'b0000, 2'b00, 0, 3'b000, 2'b00, 3'b010, 1, "ecall");
         chk(32'h0010_0073, 0,0, 2'b00, 3'b000, 4'b0000, 2'b00, 0, 3'b000, 2'b00, 3'b010, 1, "ebreak");
+        // RV32M (8): funct7 = 0000001 -> wb_sel = 2'b11, mul_op = funct3
+        chk(32'h0220_81B3, 1,0, 2'b11, 3'b000, 4'b0000, 2'b00, 0, 3'b000, 2'b00, 3'b010, 0, "mul");
+        if (mul_op !== 3'b000) begin $display("FAIL [mul_op_mul]"); errors = errors + 1; end
+        chk(32'h0220_91B3, 1,0, 2'b11, 3'b000, 4'b0000, 2'b00, 0, 3'b000, 2'b00, 3'b010, 0, "mulh");
+        if (mul_op !== 3'b001) begin $display("FAIL [mul_op_mulh]"); errors = errors + 1; end
+        chk(32'h0220_A1B3, 1,0, 2'b11, 3'b000, 4'b0000, 2'b00, 0, 3'b000, 2'b00, 3'b010, 0, "mulhsu");
+        if (mul_op !== 3'b010) begin $display("FAIL [mul_op_mulhsu]"); errors = errors + 1; end
+        chk(32'h0220_B1B3, 1,0, 2'b11, 3'b000, 4'b0000, 2'b00, 0, 3'b000, 2'b00, 3'b010, 0, "mulhu");
+        if (mul_op !== 3'b011) begin $display("FAIL [mul_op_mulhu]"); errors = errors + 1; end
+        chk(32'h0220_C1B3, 1,0, 2'b11, 3'b000, 4'b0000, 2'b00, 0, 3'b000, 2'b00, 3'b010, 0, "div");
+        if (mul_op !== 3'b100) begin $display("FAIL [mul_op_div]"); errors = errors + 1; end
+        chk(32'h0220_D1B3, 1,0, 2'b11, 3'b000, 4'b0000, 2'b00, 0, 3'b000, 2'b00, 3'b010, 0, "divu");
+        if (mul_op !== 3'b101) begin $display("FAIL [mul_op_divu]"); errors = errors + 1; end
+        chk(32'h0220_E1B3, 1,0, 2'b11, 3'b000, 4'b0000, 2'b00, 0, 3'b000, 2'b00, 3'b010, 0, "rem");
+        if (mul_op !== 3'b110) begin $display("FAIL [mul_op_rem]"); errors = errors + 1; end
+        chk(32'h0220_F1B3, 1,0, 2'b11, 3'b000, 4'b0000, 2'b00, 0, 3'b000, 2'b00, 3'b010, 0, "remu");
+        if (mul_op !== 3'b111) begin $display("FAIL [mul_op_remu]"); errors = errors + 1; end
         // Illegal
         chk(32'hFFFF_FFFF, 0,0, 2'b00, 3'b000, 4'b0000, 2'b00, 0, 3'b000, 2'b00, 3'b010, 0, "illegal");
 

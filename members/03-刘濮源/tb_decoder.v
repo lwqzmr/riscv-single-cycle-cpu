@@ -68,7 +68,7 @@ module tb_decoder;
             if (bad == 0) begin
                 $display("PASS  %0s", name);
             end else begin
-                $display("FAIL  %0s  （8 个信号里错 %0d 个）", name, bad);
+                $display("FAIL  %0s  (%0d of 8 signals wrong)", name, bad);
                 $display("      实际 reg_we=%b mem_we=%b wb_sel=%b imm_sel=%b alu_op=%b alu_b_sel=%b branch_op=%b jump=%b",
                          reg_we, mem_we, wb_sel, imm_sel, alu_op, alu_b_sel, branch_op, jump);
                 $display("      期望 reg_we=%b mem_we=%b wb_sel=%b imm_sel=%b alu_op=%b alu_b_sel=%b branch_op=%b jump=%b",
@@ -126,22 +126,22 @@ module tb_decoder;
         // ---------------- 边界与非法用例 ----------------
         // jal x0, 8：rd=0 由 regfile 丢弃写，decoder 仍应给 reg_we=1
         instr = 32'h0080_006F; #1;
-        chk("jal    x0,8（写使能仍为 1）", 1, 0, 2'b10, 2'b11, 3'b000, 1, 2'b00, 1);
+        chk("jal    x0,8 (reg_we still 1)", 1, 0, 2'b10, 2'b11, 3'b000, 1, 2'b00, 1);
 
         // 全 1：opcode 非法，必须整条回安全值
         instr = 32'hFFFF_FFFF; #1;
-        chk("非法 opcode", 0, 0, 2'b00, 2'b00, 3'b000, 0, 2'b00, 0);
+        chk("illegal opcode", 0, 0, 2'b00, 2'b00, 3'b000, 0, 2'b00, 0);
 
         // opcode 是 R 型、funct3=000，但 funct7 非法：不能降级当 add
         instr = 32'h0220_81B3; #1;
-        chk("R 型非法 funct7", 0, 0, 2'b00, 2'b00, 3'b000, 0, 2'b00, 0);
+        chk("R illegal funct7", 0, 0, 2'b00, 2'b00, 3'b000, 0, 2'b00, 0);
 
         // opcode 是 R 型、funct3=101（srl，不在 10 条里）：同样不能写寄存器
         instr = 32'h0020_D1B3; #1;
-        chk("R 型非法 funct3", 0, 0, 2'b00, 2'b00, 3'b000, 0, 2'b00, 0);
+        chk("R illegal funct3", 0, 0, 2'b00, 2'b00, 3'b000, 0, 2'b00, 0);
 
         $display("--------------------------------------------------");
-        $display("共比对 %0d 个信号（%0d 个用例 × 8）", chk_cnt, chk_cnt / 8);
+        $display("total checks: %0d signals (%0d cases x 8)", chk_cnt, chk_cnt / 8);
 
         if (err_cnt == 0)
             $display("=== tb_decoder PASS: 0 error ===");
