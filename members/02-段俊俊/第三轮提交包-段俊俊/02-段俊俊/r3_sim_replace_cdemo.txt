@@ -1,0 +1,20 @@
+# 整机替换验证 2/2：用本目录 pipe_id_ex.v 替换 pipeline/rtl/pipe_id_ex.v 后跑官方 pipeline/tb/tb_pipe_c_demo.v
+# 其余 9 个 rtl/ 子模块与 6 个 pipeline/rtl 模块均为 main 原样，仅换 pipe_id_ex；Vivado Simulator 2018.3
+# 命令：xvlog --nolog <9 个 rtl 模块> <6 个 pipeline 模块> pipe_id_ex.v tb_pipe_c_demo.v
+#       xelab --nolog tb_pipe_c_demo -s cdemo_snap ; xsim cdemo_snap -R -nolog
+
+=== xsim：run -all ===
+run -all
+Pipeline C-demo: 198 cycles (stalls=10, flushes=25, halt_pc=0x00000084)
+PASS [arr[0]_sorted]: 0xfffffffd (-3)
+PASS [arr[1]_sorted]: 0x00000001 (1)
+PASS [arr[2]_sorted]: 0x00000005 (5)
+PASS [arr[3]_sorted]: 0x00000007 (7)
+PASS [arr[4]_sorted]: 0x00000009 (9)
+PASS [poly(9,7)_return_val]: 0x00000042 (66)
+PASS [a0_return_reg]: 0x00000042 (66)
+PASS [sp_balanced]: 0x000003fc (1020)
+PASS [halted_at_ebreak]: 0x00000084 (132)
+=== tb_pipe_c_demo PASS: 0 error ===
+$finish called at time : 1996 ns : File "C:/Users/duanjunjun/AppData/Local/Temp/rv32/pipe/tb_pipe_c_demo.v" Line 148
+exit
