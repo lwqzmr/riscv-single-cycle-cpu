@@ -1,0 +1,41 @@
+# 第三轮 pipe_id_ex 模块自测（Vivado Simulator 2018.3 / Windows）
+# 本机未装 Icarus Verilog，沿用第二轮同一套 Vivado 2018.3 xvlog/xelab/xsim 实跑
+# 在纯英文临时目录编译 members/02-段俊俊 的 pipe_id_ex.v 与 tb_pipe_id_ex.v 原样拷贝
+# 命令（仓库根目录语义等价）：
+#   xvlog --nolog members/02-段俊俊/pipe_id_ex.v members/02-段俊俊/tb_pipe_id_ex.v
+#   xelab --nolog --debug typical tb_pipe_id_ex -s self_snap
+#   xsim self_snap -R -nolog
+
+=== xvlog（零 error / 零 warning）===
+
+INFO: [VRFC 10-2263] Analyzing Verilog file "C:/Users/duanjunjun/AppData/Local/Temp/rv32/self/pipe_id_ex.v" into library work
+INFO: [VRFC 10-311] analyzing module pipe_id_ex
+INFO: [VRFC 10-2263] Analyzing Verilog file "C:/Users/duanjunjun/AppData/Local/Temp/rv32/self/tb_pipe_id_ex.v" into library work
+INFO: [VRFC 10-311] analyzing module tb_pipe_id_ex
+
+=== xelab（节选）===
+Built simulation snapshot self_snap
+
+=== xsim：run -all ===
+run -all
+PASS [T1_async_reset_no_clk] (checks so far=19)
+PASS [T2_reset_holds_ignores_inputs] (checks so far=38)
+PASS [T3_no_latch_before_posedge] (checks so far=57)
+PASS [T4_capture_after_reset] (checks so far=76)
+PASS [T5_hold_ignores_midcycle_change] (checks so far=95)
+PASS [T6_capture_next_vector] (checks so far=114)
+PASS [T7_flush_sync_no_comb_effect] (checks so far=133)
+PASS [T8_flush_inserts_bubble] (checks so far=152)
+PASS [T9_flush_priority_over_input] (checks so far=171)
+PASS [T10_relatch_after_flush] (checks so far=190)
+PASS [T11_async_reset_mid_high] (checks so far=209)
+PASS [T12_reset_dominates_posedge] (checks so far=228)
+PASS [T13_release_waits_posedge] (checks so far=247)
+PASS [T14_capture_after_release] (checks so far=266)
+PASS [T15_passthrough_walking_sweep] (checks so far=874)
+PASS [T16_flush_passthrough_alternating] (checks so far=1178)
+--------------------------------------------------
+SUMMARY checks=1178 errors=0
+=== tb_pipe_id_ex PASS: 0 error ===
+$finish called at time : 546 ns : File "C:/Users/duanjunjun/AppData/Local/Temp/rv32/self/tb_pipe_id_ex.v" Line 603
+exit
