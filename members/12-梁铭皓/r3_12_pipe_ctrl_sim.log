@@ -1,0 +1,53 @@
+VCD info: dumpfile r3_12_pipe_ctrl.vcd opened for output.
+INFO flush #1 at ex_pc=0x00000018 target=0x0000000c
+INFO flush #2 at ex_pc=0x00000018 target=0x0000000c
+INFO flush #3 at ex_pc=0x00000018 target=0x0000000c
+INFO flush #4 at ex_pc=0x00000018 target=0x0000000c
+INFO flush #5 at ex_pc=0x00000018 target=0x0000000c
+INFO flush #6 at ex_pc=0x00000018 target=0x0000000c
+INFO flush #7 at ex_pc=0x00000018 target=0x0000000c
+INFO flush #8 at ex_pc=0x00000018 target=0x0000000c
+INFO flush #9 at ex_pc=0x00000018 target=0x0000000c
+INFO flush #10 at ex_pc=0x00000030 target=0x00000024
+INFO flush #11 at ex_pc=0x00000030 target=0x00000024
+INFO flush #12 at ex_pc=0x00000030 target=0x00000024
+INFO flush #13 at ex_pc=0x00000030 target=0x00000024
+INFO flush #14 at ex_pc=0x00000030 target=0x00000024
+INFO flush #15 at ex_pc=0x00000030 target=0x00000024
+INFO flush #16 at ex_pc=0x00000030 target=0x00000024
+INFO flush #17 at ex_pc=0x00000030 target=0x00000024
+INFO flush #18 at ex_pc=0x00000030 target=0x00000024
+INFO flush #19 at ex_pc=0x00000048 target=0x0000003c
+INFO flush #20 at ex_pc=0x00000048 target=0x0000003c
+INFO flush #21 at ex_pc=0x00000048 target=0x0000003c
+INFO flush #22 at ex_pc=0x00000048 target=0x0000003c
+INFO flush #23 at ex_pc=0x00000048 target=0x0000003c
+INFO flush #24 at ex_pc=0x00000048 target=0x0000003c
+INFO flush #25 at ex_pc=0x00000048 target=0x0000003c
+INFO flush #26 at ex_pc=0x00000048 target=0x0000003c
+INFO flush #27 at ex_pc=0x00000048 target=0x0000003c
+INFO flush #28 at ex_pc=0x0000004c target=0x0000005c
+INFO flush #29 at ex_pc=0x00000064 target=0x0000006c
+INFO flush #30 at ex_pc=0x0000006c target=0x00000050
+INFO cycles=198 stalls=0 flushes=30 halt_pc=0x00000054
+INFO flush_split bne=9 bltu=9 bgeu=9 jal=1 jalr_odd=1 jalr_ret=1
+PASS [loop_bne_sum_1_to_10]: 0x00000037
+PASS [loop_bltu_sum_1_to_10]: 0x00000037
+PASS [loop_bgeu_sum_1_to_10]: 0x00000037
+PASS [loop_counter_final_11]: 0x0000000b
+PASS [jal_link_address]: 0x00000050
+PASS [ra_immediate_forwarding]: 0x00000054
+PASS [odd_target_pointer]: 0x0000006d
+PASS [jalr_return_to_main]: 0x0000002a
+PASS [squash_after_odd_jalr]: 0x00000000
+PASS [squash_after_return_jalr]: 0x00000000
+PASS [halt_pc_exact]: 0x00000054
+PASS [flush_count_exact_30]: 0x0000001e
+PASS [bne_taken_count_9]: 0x00000009
+PASS [bltu_taken_count_9]: 0x00000009
+PASS [bgeu_taken_count_9]: 0x00000009
+PASS [jal_count_1]: 0x00000001
+PASS [jalr_odd_count_1]: 0x00000001
+PASS [jalr_return_count_1]: 0x00000001
+=== tb_r3_12_pipe_ctrl PASS: 0 error ===
+new_part12_r3/tb_r3_12_pipe_ctrl.v:174: $finish called at 1996000 (1ps)
