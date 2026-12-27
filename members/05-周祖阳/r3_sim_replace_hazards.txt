@@ -1,0 +1,17 @@
+Pipeline finished in 31 cycles (stalls=1, flushes=2, halt_pc=0x00000064)
+PASS [H1_ex_mem_fwd]: 0x00000019
+PASS [H2_fwd_priority]: 0x0000000c
+PASS [H3_wb_to_id_bypass]: 0x00000008
+PASS [H4_store_rs2_fwd]: 0x0000005a
+PASS [H5_load_use_stall]: 0x00000060
+PASS [H6_squash_spec_sw]: 0x00000000
+PASS [H6_branch_target]: 0x0000002a
+PASS [H7_mul_result]: 0x00000096
+PASS [H7_mul_to_div_fwd]: 0x0000000a
+PASS [H8_jalr_link]: 0x00000058
+PASS [H8_squash_1]: 0x00000000
+PASS [H8_squash_2]: 0x00000000
+PASS [H8_jalr_link_fwd]: 0x0000005c
+PASS [ebreak_squash_after]: 0x00000000
+PASS [halt_pc_exact]: 0x00000064
+=== tb_pipe_hazards PASS: 0 error ===

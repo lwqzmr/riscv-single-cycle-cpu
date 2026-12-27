@@ -1,0 +1,11 @@
+Pipeline C-demo: 198 cycles (stalls=10, flushes=25, halt_pc=0x00000084)
+PASS [arr[0]_sorted]: 0xfffffffd (-3)
+PASS [arr[1]_sorted]: 0x00000001 (1)
+PASS [arr[2]_sorted]: 0x00000005 (5)
+PASS [arr[3]_sorted]: 0x00000007 (7)
+PASS [arr[4]_sorted]: 0x00000009 (9)
+PASS [poly(9,7)_return_val]: 0x00000042 (66)
+PASS [a0_return_reg]: 0x00000042 (66)
+PASS [sp_balanced]: 0x000003fc (1020)
+PASS [halted_at_ebreak]: 0x00000084 (132)
+=== tb_pipe_c_demo PASS: 0 error ===

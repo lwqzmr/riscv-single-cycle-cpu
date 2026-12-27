@@ -1,0 +1,32 @@
+VCD info: dumpfile r3_pipe_mem_wb.vcd opened for output.
+PASS [T1_async_reset_no_clk] pc=00000000 fwd=00000000 rdata=00000000 rd=0 we=0 sel=0 halt=0
+PASS [T2_reset_dominate_clk] pc=00000000 fwd=00000000 rdata=00000000 rd=0 we=0 sel=0 halt=0
+PASS [T3_after_release_before_edge] pc=00000000 fwd=00000000 rdata=00000000 rd=0 we=0 sel=0 halt=0
+PASS [T4_capture_v1_at_posedge] pc=deadbeef fwd=13572468 rdata=89abcdef rd=7 we=1 sel=1 halt=1
+PASS [T5_hold_on_midcycle_change] pc=deadbeef fwd=13572468 rdata=89abcdef rd=7 we=1 sel=1 halt=1
+PASS [T6_capture_v2_one_cycle] pc=11112222 fwd=33334444 rdata=55556666 rd=31 we=0 sel=2 halt=0
+PASS [T7_async_reset_midcycle] pc=00000000 fwd=00000000 rdata=00000000 rd=0 we=0 sel=0 halt=0
+PASS [T8_reset_over_posedge] pc=00000000 fwd=00000000 rdata=00000000 rd=0 we=0 sel=0 halt=0
+PASS [T9_relatch_after_reset] pc=aaaabbbb fwd=ccccdddd rdata=eeeeffff rd=16 we=1 sel=3 halt=1
+PASS [T10_hold_before_edge] pc=aaaabbbb fwd=ccccdddd rdata=eeeeffff rd=16 we=1 sel=3 halt=1
+PASS [T11_capture_sweep] pc=ffffffff fwd=aaaa5555 rdata=5555aaaa rd=0 we=0 sel=0 halt=0
+PASS [T10_hold_before_edge] pc=ffffffff fwd=aaaa5555 rdata=5555aaaa rd=0 we=0 sel=0 halt=0
+PASS [T11_capture_sweep] pc=aaaa5555 fwd=5555aaaa rdata=aaaa5555 rd=4 we=1 sel=1 halt=1
+PASS [T10_hold_before_edge] pc=aaaa5555 fwd=5555aaaa rdata=aaaa5555 rd=4 we=1 sel=1 halt=1
+PASS [T11_capture_sweep] pc=5555aaaa fwd=80000000 rdata=ffffffff rd=8 we=0 sel=2 halt=0
+PASS [T10_hold_before_edge] pc=5555aaaa fwd=80000000 rdata=ffffffff rd=8 we=0 sel=2 halt=0
+PASS [T11_capture_sweep] pc=80000000 fwd=00000000 rdata=00000000 rd=12 we=1 sel=3 halt=1
+PASS [T10_hold_before_edge] pc=80000000 fwd=00000000 rdata=00000000 rd=12 we=1 sel=3 halt=1
+PASS [T11_capture_sweep] pc=00000000 fwd=ffffffff rdata=80000000 rd=16 we=1 sel=0 halt=0
+PASS [T10_hold_before_edge] pc=00000000 fwd=ffffffff rdata=80000000 rd=16 we=1 sel=0 halt=0
+PASS [T11_capture_sweep] pc=00000001 fwd=12345678 rdata=9abcdef0 rd=20 we=0 sel=1 halt=1
+PASS [T10_hold_before_edge] pc=00000001 fwd=12345678 rdata=9abcdef0 rd=20 we=0 sel=1 halt=1
+PASS [T11_capture_sweep] pc=7ffffffe fwd=deadbeef rdata=cafef00d rd=24 we=1 sel=2 halt=0
+PASS [T10_hold_before_edge] pc=7ffffffe fwd=deadbeef rdata=cafef00d rd=24 we=1 sel=2 halt=0
+PASS [T11_capture_sweep] pc=12345678 fwd=fedcba98 rdata=76543210 rd=28 we=1 sel=3 halt=0
+PASS [T10_hold_before_edge] pc=12345678 fwd=fedcba98 rdata=76543210 rd=28 we=1 sel=3 halt=0
+PASS [T11_capture_sweep] pc=fffffffc fwd=f0f0f0f0 rdata=0f0f0f0f rd=31 we=1 sel=1 halt=1
+PASS [T10_hold_before_edge] pc=fffffffc fwd=f0f0f0f0 rdata=0f0f0f0f rd=31 we=1 sel=1 halt=1
+PASS [T11_capture_sweep] pc=00000004 fwd=00000001 rdata=80000000 rd=1 we=0 sel=3 halt=0
+=== tb_pipe_mem_wb PASS: 0 error ===
+checks = 203
